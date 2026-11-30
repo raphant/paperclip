@@ -60,6 +60,21 @@ import {
 } from "@paperclipai/adapter-cursor-cloud/server";
 import { agentConfigurationDoc as cursorCloudAgentConfigurationDoc } from "@paperclipai/adapter-cursor-cloud";
 import {
+  DEVIN_LOCAL_ONLY_CHECK,
+  execute as devinExecute,
+  testEnvironment as devinTestEnvironment,
+  getConfigSchema as getDevinConfigSchema,
+  listDevinModels,
+  refreshDevinModels,
+  listDevinSkills,
+  syncDevinSkills,
+  sessionCodec as devinSessionCodec,
+} from "@paperclipai/adapter-devin-local/server";
+import {
+  agentConfigurationDoc as devinAgentConfigurationDoc,
+  models as devinModels,
+} from "@paperclipai/adapter-devin-local";
+import {
   execute as geminiExecute,
   listGeminiSkills,
   syncGeminiSkills,
@@ -700,6 +715,33 @@ const cursorCloudAdapter: ServerAdapterModule = {
   getConfigSchema: getCursorCloudConfigSchema,
 };
 
+const devinLocalAdapter: ServerAdapterModule = {
+  type: "devin_local",
+  localOnly: DEVIN_LOCAL_ONLY_CHECK,
+  runtimeToolDelivery: "environment",
+  execute: devinExecute,
+  testEnvironment: devinTestEnvironment,
+  acp: {
+    agentId: "devin",
+    skillsMode: "persistent",
+    prerequisites: { nodeRange: ">=24.11.0" },
+  },
+  listSkills: listDevinSkills,
+  syncSkills: syncDevinSkills,
+  sessionCodec: devinSessionCodec,
+  sessionManagement: getAdapterSessionManagement("devin_local") ?? undefined,
+  models: devinModels,
+  listModels: listDevinModels,
+  refreshModels: refreshDevinModels,
+  supportsLocalAgentJwt: true,
+  supportsInstructionsBundle: true,
+  instructionsPathKey: "instructionsFilePath",
+  requiresMaterializedRuntimeSkills: true,
+  getRuntimeCommandSpec: (config) => ({ command: readConfiguredCommand(config, "devin") }),
+  agentConfigurationDoc: devinAgentConfigurationDoc,
+  getConfigSchema: getDevinConfigSchema,
+};
+
 const geminiLocalAdapter: ServerAdapterModule = {
   type: "gemini_local",
   runtimeToolDelivery: "environment",
@@ -860,6 +902,7 @@ function registerBuiltInAdapters() {
     piLocalAdapter,
     cursorCloudAdapter,
     cursorLocalAdapter,
+    devinLocalAdapter,
     geminiLocalAdapter,
     grokLocalAdapter,
     kimiLocalAdapter,

@@ -37,6 +37,7 @@ import {
   type SandboxAdditionalSource,
 } from "@paperclipai/adapter-utils/execution-target";
 import { captureLocalProcess, capturedProcessExited, killCapturedLocalProcess } from "./local-process-control.js";
+import { prepareDevinSkillWorkspace } from "../devin-skills.js";
 import type { DuplexLossReason } from "../duplex-observability.js";
 import { DUPLEX_CHANNEL_LOST_ERROR_CODE } from "../bridge-transport-contract.js";
 import type { WorkspaceRestoreFailureCode, WorkspaceRestoreOutcome } from "../workspace-restore-merge.js";
@@ -367,6 +368,10 @@ export type AcpxTerminalFailureClassification = Pick<
 
 export interface AcpxEngineExecutorOptions {
   createRuntime?: AcpxRuntimeFactory;
+  /** Overrides the terminal capability advertised by ACPX. */
+  terminal?: boolean;
+  /** ACP session configuration key for the requested thinking effort. Defaults to "effort". */
+  thinkingConfigKey?: string;
   now?: () => number;
   /** Inspect terminal provider text in memory; return only recovery labels and a timestamp. */
   classifyTerminalSessionFailure?: (
@@ -489,6 +494,7 @@ interface AcpxPreparedRuntime {
   remoteExecutionIdentity: Record<string, unknown> | null;
   skillPromptInstructions: string;
   skillsIdentity: Record<string, unknown>;
+  devinSkillWorkspace: string | null;
   childStderrLogPath: string | null;
   paperclipClaudeSettings: PaperclipClaudeSettingsResult | null;
   mcpServers: NonNullable<AcpRuntimeOptions["mcpServers"]>;
@@ -2014,6 +2020,7 @@ async function buildRuntime(input: {
 
   let skillPromptInstructions = "";
   let skillsIdentity: Record<string, unknown> = { mode: "unsupported" };
+  let devinSkillWorkspace: string | null = null;
   const skillCommandNotes: string[] = [];
   // The host directory a remote run stages as the `skills` asset. The engine
   // uses it to rewrite `skillPromptInstructions` and `skillsIdentity` onto
@@ -2071,6 +2078,16 @@ async function buildRuntime(input: {
     });
     skillsIdentity = preparedSkills.identity;
     skillCommandNotes.push(...preparedSkills.commandNotes);
+  } else if (acpxAgent === "devin") {
+    const skills = await prepareDevinSkillWorkspace({
+      agentId: agent.id,
+      companyId: agent.companyId,
+      config,
+      moduleDir: input.engine.moduleDir,
+      stage: true,
+    });
+    devinSkillWorkspace = skills.root;
+    skillsIdentity = { mode: "devin", workspace: devinSkillWorkspace };
   } else {
     // A minimal, separate Grok seam: only the company-scoped `GROK_HOME`
     // binding, so a Grok run authenticates from the credential a completed
@@ -2549,6 +2566,7 @@ async function buildRuntime(input: {
       ...skillsIdentity,
       commandNotes: skillCommandNotes,
     },
+    devinSkillWorkspace,
     childStderrLogPath,
     paperclipClaudeSettings,
     mcpServers,
@@ -2557,7 +2575,10 @@ async function buildRuntime(input: {
   };
 }
 
-function sessionConfigOptions(prepared: AcpxPreparedRuntime): Array<{ key: string; value: string }> {
+function sessionConfigOptions(
+  prepared: AcpxPreparedRuntime,
+  thinkingConfigKey = "effort",
+): Array<{ key: string; value: string }> {
   const options: Array<{ key: string; value: string }> = [];
   // Claude and Codex runtime config is pre-set via startup env vars; skip
   // set_config_option to avoid ACP-server picker validation rejecting valid
@@ -2571,7 +2592,7 @@ function sessionConfigOptions(prepared: AcpxPreparedRuntime): Array<{ key: strin
   }
   if (prepared.requestedThinkingEffort && prepared.acpxAgent !== "codex") {
     options.push({
-      key: "effort",
+      key: thinkingConfigKey,
       value: prepared.requestedThinkingEffort,
     });
   }
@@ -2588,9 +2609,10 @@ async function applySessionConfigOptions(input: {
   runtime: AcpRuntime;
   handle: AcpRuntimeHandle;
   prepared: AcpxPreparedRuntime;
+  thinkingConfigKey?: string;
   onLog: AdapterExecutionContext["onLog"];
 }) {
-  const options = sessionConfigOptions(input.prepared);
+  const options = sessionConfigOptions(input.prepared, input.thinkingConfigKey);
   if (options.length === 0) return;
   if (!input.runtime.setConfigOption) {
     const message =
@@ -4216,6 +4238,12 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
         processIdentitySink.current = ctx.onSpawn;
         flushChildStderr(childStderrState);
         childStderrState.logPath = prepared.childStderrLogPath;
+        const sessionOptions = {
+          env: prepared.env,
+          ...(prepared.acpxAgent === "devin"
+            ? { additionalDirectories: prepared.devinSkillWorkspace ? [prepared.devinSkillWorkspace] : [] }
+            : {}),
+        };
         const persistedRuntimeStore = createRuntimeStore({ stateDir: prepared.stateDir });
         const runtimeStore: AcpSessionStore = {
           async load(id) {
@@ -4223,14 +4251,17 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
             if (!record) return undefined;
             // ACPX resumes from the stored session options rather than the
             // options passed to ensureSession. Keep conversation state, but
-            // launch the provider with this run's credentials and scratch paths.
+            // launch the provider with this run's environment and skill workspace.
             return {
               ...record,
               acpx: {
                 ...record.acpx,
                 session_options: {
                   ...record.acpx?.session_options,
-                  env: { ...prepared.env },
+                  env: { ...sessionOptions.env },
+                  ...(sessionOptions.additionalDirectories === undefined
+                    ? {}
+                    : { additional_directories: sessionOptions.additionalDirectories }),
                 },
               },
             };
@@ -4249,6 +4280,7 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
           agentRegistry: prepared.agentRegistry,
           permissionMode: prepared.permissionMode,
           nonInteractivePermissions: prepared.nonInteractivePermissions,
+          ...(deps.terminal === undefined ? {} : { terminal: deps.terminal }),
           mcpServers: prepared.mcpServers,
           timeoutMs: prepared.timeoutSec > 0 ? prepared.timeoutSec * 1000 : undefined,
           // Scope ACPX runtime verbose logs to the claude agent only. Codex
@@ -4381,7 +4413,7 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
                       mode: prepared.mode,
                       cwd: prepared.cwd,
                       resumeSessionId,
-                      sessionOptions: { env: prepared.env },
+                      sessionOptions,
                     }),
                   fence: handshakeFence,
                   isTransportLost: isHandshakeTransportLost,
@@ -4419,7 +4451,7 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
                       agent: prepared.acpxAgent,
                       mode: prepared.mode,
                       cwd: prepared.cwd,
-                      sessionOptions: { env: prepared.env },
+                      sessionOptions,
                     }),
                   fence: handshakeFence,
                   isTransportLost: isHandshakeTransportLost,
@@ -4605,6 +4637,7 @@ export function createAcpxEngineExecutor(deps: AcpxEngineExecutorOptions = {}) {
           runtime,
           handle: sessionHandle,
           prepared,
+          thinkingConfigKey: deps.thinkingConfigKey,
           onLog: ctx.onLog,
         });
         await emitPhase("configure_session", configureSessionStart, "ok");

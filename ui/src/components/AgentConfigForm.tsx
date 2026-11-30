@@ -173,7 +173,7 @@ const emptyOverlay: AgentConfigOverlay = {
 const EMPTY_ENV: Record<string, EnvBinding> = {};
 
 export function supportsAdapterModelRefresh(adapterType: string): boolean {
-  return adapterType === "claude_local" || adapterType === "codex_local" || adapterType === "paperclip_runner" || adapterType === "opencode_local";
+  return adapterType === "claude_local" || adapterType === "codex_local" || adapterType === "paperclip_runner" || adapterType === "opencode_local" || adapterType === "devin_local";
 }
 
 export function resolvePaperclipRunnerTransitionModel(
@@ -602,14 +602,14 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
   const getCapabilities = useAdapterCapabilities();
   const adapterCaps = getCapabilities(adapterType);
   const isLocal = adapterCaps.supportsInstructionsBundle || adapterCaps.supportsSkills || adapterCaps.supportsLocalAgentJwt;
+  const isDevin = adapterType === "devin_local";
   
-  // The legacy working directory is an absolute path on the host, so the
-  // managed-sandbox-only policy hides it. A stored value stays untouched; it is
-  // inert while every run happens in the platform-managed environment.
-  const showLegacyWorkingDirectoryField =
+  // The managed-sandbox-only policy hides host paths, including the working
+  // directory. For legacy adapters, only show the field when a path is stored.
+  const showWorkingDirectoryField =
     isLocal
     && !hideHostPaths
-    && shouldShowLegacyWorkingDirectoryField({ isCreate, adapterConfig: config });
+    && (isDevin || shouldShowLegacyWorkingDirectoryField({ isCreate, adapterConfig: config }));
   const uiAdapter = useMemo(() => getUIAdapter(adapterType), [adapterType]);
   const supportedEnvironmentDrivers = useMemo(
     () => new Set(supportedEnvironmentDriversForAdapter(adapterType)),
@@ -926,7 +926,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
       }
       return agentsApi.detectModel(selectedCompanyId, adapterType);
     },
-    enabled: Boolean(selectedCompanyId && isLocal && adapterType !== "opencode_local" && adapterType !== "paperclip_runner"),
+    enabled: Boolean(selectedCompanyId && isLocal && adapterType !== "opencode_local" && adapterType !== "paperclip_runner" && !isDevin),
   });
   const detectedModel = detectedModelData?.model ?? null;
   const detectedModelCandidates = detectedModelData?.candidates ?? [];
@@ -1271,6 +1271,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
         : adapterType === "opencode_local"
           ? "variant"
           : adapterType === "grok_local" ? "reasoningEffort"
+          : isDevin ? "thinkingEffort"
           : adapterType === "pi_local" ? "thinking" : "effort";
   const thinkingEffortOptions =
     adapterType === "codex_local"
@@ -1286,7 +1287,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
             ? kimiThinkingEffortOptions
             : adapterType === "pi_local"
               ? [{ id: "", label: "Auto" }, ...["off", "minimal", "low", "medium", "high", "xhigh"].map(id => ({ id, label: id }))]
-              : adapterType === "claude_local" || adapterType === "grok_local"
+              : adapterType === "claude_local" || adapterType === "grok_local" || isDevin
                 ? [{ id: "", label: "Auto" }, ...setupEfforts(adapterType, currentModelId).map((id) => ({
                     id,
                     label: id === "xhigh" ? "X-High" : id[0].toUpperCase() + id.slice(1),
@@ -1640,6 +1641,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                         modelReasoningEffort: "",
                         variant: "",
                         mode: "",
+                        ...(t === "devin_local" ? { thinkingEffort: "" } : {}),
                         ...(t === "codex_local"
                           ? {
                               dangerouslyBypassApprovalsAndSandbox:
@@ -1691,8 +1693,11 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
           )}
 
           {/* Working directory */}
-          {showLegacyWorkingDirectoryField && (
-            <Field label="Working directory (deprecated)" hint={help.cwd}>
+          {showWorkingDirectoryField && (
+            <Field
+              label={isDevin ? "Working directory" : "Working directory (deprecated)"}
+              hint={isDevin ? "Absolute path to use when no project workspace is assigned." : help.cwd}
+            >
               <div className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
                 <FolderOpen className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <DraftInput
@@ -1747,7 +1752,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                 creatable
                 detectedModel={detectedModel}
                 detectedModelCandidates={[]}
-                onDetectModel={adapterType === "opencode_local" || adapterType === "paperclip_runner"
+                onDetectModel={adapterType === "opencode_local" || adapterType === "paperclip_runner" || isDevin
                   ? undefined
                   : async () => {
                       const result = await refetchDetectedModel();
@@ -1894,7 +1899,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                 </Field>
               )}
 
-              <Field label="Extra args (comma-separated)" hint={help.extraArgs}>
+              {!isDevin && <Field label="Extra args (comma-separated)" hint={help.extraArgs}>
                 <DraftInput
                   value={
                     isCreate
@@ -1909,7 +1914,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
                   className={inputClass}
                   placeholder="e.g. --verbose, --foo=bar"
                 />
-              </Field>
+              </Field>}
 
                   </>)}
                   {renderAdapterFields("advanced")}
@@ -1991,7 +1996,7 @@ export function AgentConfigForm(props: AgentConfigFormProps) {
               {/* Edit-only: timeout + grace period */}
               {!isCreate && (
                 <>
-                  {!configSchema?.fields.some((field) => field.key === "timeoutSec") && (
+                  {(isDevin || !configSchema?.fields.some((field) => field.key === "timeoutSec")) && (
                   <Field label="Timeout (sec)" hint={help.timeoutSec}>
                     <DraftNumberInput
                       value={eff(

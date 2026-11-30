@@ -26,7 +26,7 @@ export interface AdapterCapabilities {
 
 export interface AcpTargetDescriptor {
   agentId: string;
-  skillsMode: "ephemeral" | "unsupported";
+  skillsMode: "ephemeral" | "persistent" | "unsupported";
   prerequisites: {
     nodeRange?: string;
     packages?: string[];

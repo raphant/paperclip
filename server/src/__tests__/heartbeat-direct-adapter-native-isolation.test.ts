@@ -14,6 +14,7 @@ import {
   companies,
   completionContracts,
   createDb,
+  environments,
   heartbeatRuns,
   nativeRunFinalizations,
   nativeRunResults,
@@ -28,9 +29,12 @@ import {
 import { drainHeartbeatRunsToQuiescence } from "./helpers/drain-heartbeat-runs.js";
 import {
   registerServerAdapter,
+  requireServerAdapter,
   unregisterServerAdapter,
 } from "../adapters/index.js";
+import { environmentRuntimeService } from "../services/environment-runtime.js";
 import { heartbeatService } from "../services/heartbeat.js";
+import { instanceSettingsService } from "../services/instance-settings.js";
 
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported
@@ -194,6 +198,75 @@ describeEmbeddedPostgres("direct adapter native-runner isolation", () => {
         db.select().from(nativeRunFinalizations),
       ]);
       expect(nativeRows.every((rows) => rows.length === 0)).toBe(true);
+    },
+  );
+
+  it.each(["ssh", "managed sandbox"])(
+    "rejects Devin CLI runs targeting %s before dispatch or environment acquisition",
+    async (target) => {
+      const companyId = randomUUID();
+      const agentId = randomUUID();
+      const environmentId = randomUUID();
+      const managed = target === "managed sandbox";
+      const devin = requireServerAdapter("devin_local");
+      const devinExecute = vi.fn<ServerAdapterModule["execute"]>();
+      const acquireRunLease = vi.fn();
+      const environmentExecute = vi.fn();
+      registerServerAdapter({ ...devin, execute: devinExecute });
+
+      const settings = instanceSettingsService(db);
+      try {
+        await settings.updateExperimental({ enableManagedSandboxOnly: managed });
+        await db.insert(companies).values({
+          id: companyId,
+          name: "Devin local-only",
+          issuePrefix: `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
+          requireBoardApprovalForNewAgents: false,
+          defaultResponsibleUserId: "responsible-user",
+        });
+        await db.insert(environments).values({
+          id: environmentId,
+          companyId,
+          name: target,
+          driver: managed ? "sandbox" : "ssh",
+          status: "active",
+          config: {},
+          metadata: managed ? { managedByPaperclip: true } : {},
+        });
+        await db.insert(agents).values({
+          id: agentId,
+          companyId,
+          name: "Devin CLI",
+          role: "engineer",
+          status: "idle",
+          adapterType: "devin_local",
+          adapterConfig: {},
+          runtimeConfig: {},
+          defaultEnvironmentId: managed ? null : environmentId,
+          permissions: {},
+        });
+        heartbeat = heartbeatService(db, {
+          environmentRuntime: {
+            ...environmentRuntimeService(db),
+            acquireRunLease,
+            execute: environmentExecute,
+          },
+        });
+        const queued = await heartbeat.invoke(agentId, "on_demand", {}, "manual");
+        expect(queued).not.toBeNull();
+        const finished = await waitForRunToFinish(heartbeat, queued!.id);
+
+        expect(finished).toMatchObject({
+          status: "failed",
+          error: "Devin CLI runs only on the local Paperclip host.",
+        });
+        expect(acquireRunLease).not.toHaveBeenCalled();
+        expect(environmentExecute).not.toHaveBeenCalled();
+        expect(devinExecute).not.toHaveBeenCalled();
+      } finally {
+        unregisterServerAdapter("devin_local");
+        await settings.updateExperimental({ enableManagedSandboxOnly: false });
+      }
     },
   );
 });

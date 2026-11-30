@@ -38,6 +38,8 @@ export function setupEfforts(adapter: string, model = ""): string[] {
       return ["off", "minimal", "low", "medium", "high", "xhigh"];
     case "grok_local":
       return [...grokLocalReasoningEffortsForModel(model)];
+    case "devin_local":
+      return ["medium", "high", "max"];
     default:
       return [];
   }
@@ -48,6 +50,8 @@ export const SETUP_LOGIN_HINTS: Record<string, string> = {
     "Use a Cursor API key, or run agent login on the selected environment's host.",
   gemini_local:
     "Use a Gemini API key, or an existing supported Gemini CLI login on the selected environment's host.",
+  devin_local:
+    "On the Paperclip host, run devin auth login as the user that runs Paperclip. Then test the connection here.",
   kimi_local:
     "Use a Kimi API key and model settings below, or run kimi login on the selected environment's host.",
   grok_local:

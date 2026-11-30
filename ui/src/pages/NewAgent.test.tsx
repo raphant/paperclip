@@ -167,7 +167,7 @@ beforeEach(() => {
     "codex_local",
     "opencode_local",
     "pi_local",
-    "paperclip_runner", "cursor_cloud", "cursor", "gemini_local", "kimi_local", "grok_local", "hermes_local", "hermes_gateway",
+    "paperclip_runner", "cursor_cloud", "cursor", "gemini_local", "devin_local", "kimi_local", "grok_local", "hermes_local", "hermes_gateway",
   ].map((type) => ({ type, loaded: true, disabled: false }));
   api.adapterModels.mockResolvedValue([]);
   api.list.mockResolvedValue([{ id: "ceo", role: "ceo", status: "idle" }]);
@@ -204,13 +204,60 @@ describe("New agent setup", () => {
     expect(container.textContent).toContain("This adapter is unavailable");
     expect(api.hire).not.toHaveBeenCalled();
   });
-  it("blocks direct setup links for unsupported Cloud adapters", async () => {
+  it.each(["pi_local", "devin_local"])("blocks direct Cloud setup links for %s", async (adapter) => {
     cache.setQueryData(queryKeys.health, {
       status: "ok",
       cloud: { managed: true },
     });
-    await render("pi_local");
+    await render(adapter);
     expect(container.textContent).toContain("This adapter is unavailable");
+    expect(api.hire).not.toHaveBeenCalled();
+  });
+  it("tests and hires Devin locally with the selected model and thinking effort", async () => {
+    envApi.list.mockResolvedValue([
+      { id: "local-1", name: "Local", driver: "local", status: "active", metadata: { defaultForInstance: true }, config: {} },
+      { id: "sandbox-1", name: "Sandbox", driver: "sandbox", status: "active", config: {} },
+    ]);
+    settings.get.mockResolvedValue({ defaultEnvironmentId: "sandbox-1" });
+    api.testEnvironment.mockResolvedValue({ ...pass, adapterType: "devin_local", checks: [] });
+
+    await render("devin_local");
+    expect(container.textContent).toContain("run devin auth login as the user that runs Paperclip");
+    const environment = container.querySelector<HTMLSelectElement>('select[aria-label="Environment"]')!;
+    expect([...environment.options].map((option) => option.value)).toEqual(["", "local-1"]);
+    await fill("Model", "swe-2-flash-medium");
+    const thinking = container.querySelector<HTMLSelectElement>('select[aria-label="Thinking effort"]')!;
+    await act(async () => {
+      thinking.value = "high";
+      thinking.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click("Run test");
+    const config = { model: "swe-2-flash-medium", thinkingEffort: "high" };
+    expect(api.testEnvironment).toHaveBeenCalledWith("company-1", "devin_local", {
+      environmentId: "local-1",
+      adapterConfig: config,
+      testCredentials: {},
+    });
+    await click("Finish setup");
+    expect(api.hire).toHaveBeenCalledWith("company-1", expect.objectContaining({
+      adapterType: "devin_local",
+      adapterConfig: config,
+      defaultEnvironmentId: "local-1",
+    }));
+  });
+
+  it("blocks Devin testing and hiring when the instance requires a sandbox", async () => {
+    envApi.list.mockResolvedValue([
+      { id: "local-1", name: "Local", driver: "local", status: "active", config: {} },
+      { id: "sandbox-1", name: "Sandbox", driver: "sandbox", status: "active", metadata: { managedByPaperclip: true }, config: {} },
+    ]);
+    settings.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: true });
+
+    await render("devin_local");
+    expect(container.textContent).toContain("Devin CLI requires an active local environment.");
+    await click("Run test");
+    await click("Finish setup");
+    expect(api.testEnvironment).not.toHaveBeenCalled();
     expect(api.hire).not.toHaveBeenCalled();
   });
   it.each(["subscription", "api_key"])("configures Grok on Cloud with an xAI %s connection", async (method) => {

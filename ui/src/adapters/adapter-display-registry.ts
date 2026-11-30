@@ -91,6 +91,11 @@ const adapterDisplayMap: Record<string, AdapterDisplayInfo> = {
     description: "Gemini CLI harness",
     icon: Gem,
   },
+  devin_local: {
+    label: "Devin CLI",
+    description: "Devin CLI harness",
+    icon: Terminal,
+  },
   grok_local: {
     label: "Grok Build",
     description: "Grok Build harness",

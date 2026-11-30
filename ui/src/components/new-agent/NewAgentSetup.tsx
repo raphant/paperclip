@@ -110,6 +110,7 @@ function Setup({
   const { openNewIssue } = useDialogActions();
   const appearanceDraft = useAgentAppearanceDraft(`${companyId}:new-agent`);
   const isRunner = adapterType === "paperclip_runner";
+  const isDevin = adapterType === "devin_local";
   const brandType = isRunner
     ? runnerProvider === "claude"
       ? "claude_local"
@@ -234,29 +235,46 @@ function Setup({
     envs.data ?? [],
   );
   const managedOnly = experimental.data?.enableManagedSandboxOnly === true;
+  const activeEnvironments = (envs.data ?? []).filter(
+    (env) => env.status === "active" && (!isDevin || env.driver === "local"),
+  );
+  const instanceDefaultEnvironmentId = settings.data?.defaultEnvironmentId ?? null;
   let environmentId: string | null = null;
   let environmentError: string | null = null;
-  try {
-    environmentId = forced.forced
-      ? (forced.kubernetesEnvironment?.id ?? null)
-      : resolveAdapterTestEnvironmentId({
-          agentDefaultEnvironmentId: environmentOverride || null,
-          instanceDefaultEnvironmentId:
-            settings.data?.defaultEnvironmentId ?? null,
-          localDefaultEnvironmentId: resolveLocalDefaultEnvironmentId(
-            envs.data ?? [],
-          ),
-          managedSandboxOnly: managedOnly,
-          managedSandboxEnvironmentId: resolveManagedSandboxEnvironmentId(
-            envs.data ?? [],
-          ),
-          visibleEnvironmentIds: (envs.data ?? []).map((env) => env.id),
-        });
-  } catch (cause) {
-    environmentError =
-      cause instanceof Error
-        ? cause.message
-        : "Could not resolve the environment.";
+  if (isDevin) {
+    if (!forced.forced && !managedOnly) {
+      environmentId =
+        activeEnvironments.find((env) => env.id === environmentOverride)?.id ??
+        activeEnvironments.find((env) => env.id === instanceDefaultEnvironmentId)?.id ??
+        resolveLocalDefaultEnvironmentId(activeEnvironments) ??
+        activeEnvironments[0]?.id ??
+        null;
+    }
+    if (!environmentId && !envs.isPending) {
+      environmentError = "Devin CLI requires an active local environment.";
+    }
+  } else {
+    try {
+      environmentId = forced.forced
+        ? (forced.kubernetesEnvironment?.id ?? null)
+        : resolveAdapterTestEnvironmentId({
+            agentDefaultEnvironmentId: environmentOverride || null,
+            instanceDefaultEnvironmentId,
+            localDefaultEnvironmentId: resolveLocalDefaultEnvironmentId(
+              envs.data ?? [],
+            ),
+            managedSandboxOnly: managedOnly,
+            managedSandboxEnvironmentId: resolveManagedSandboxEnvironmentId(
+              envs.data ?? [],
+            ),
+            visibleEnvironmentIds: (envs.data ?? []).map((env) => env.id),
+          });
+    } catch (cause) {
+      environmentError =
+        cause instanceof Error
+          ? cause.message
+          : "Could not resolve the environment.";
+    }
   }
   const environment = envs.data?.find((env) => env.id === environmentId);
   const sandboxProvider =
@@ -321,7 +339,7 @@ function Setup({
     !general.error &&
     !agents.error &&
     !caps.error &&
-    (!(managedOnly || forced.forced) || environmentId),
+    (!(isDevin || managedOnly || forced.forced) || environmentId),
   );
   const busy = testState === "running" || saving;
 
@@ -505,8 +523,9 @@ function Setup({
         adapterType,
         adapterConfig: config,
         defaultEnvironmentId:
-          environmentOverride ||
-          (forced.forced || managedOnly ? environmentId : null),
+          isDevin
+            ? environmentId
+            : environmentOverride || (forced.forced || managedOnly ? environmentId : null),
         runtimeConfig: { ...buildNewAgentRuntimeConfig({ heartbeatEnabled: false }), ...(aiBinding ? { aiConnection: aiBinding } : {}) },
         budgetMonthlyCents: 0,
         ...(connection?.storedSessionId
@@ -662,7 +681,7 @@ function Setup({
             This adapter is unavailable. Choose an enabled adapter.
           </p>
         )}
-        {(managedOnly || forced.forced) &&
+        {!isDevin && (managedOnly || forced.forced) &&
           !envs.isPending &&
           !environmentId && (
             <p role="alert" className="text-sm text-destructive">
@@ -1117,13 +1136,11 @@ function Setup({
                             <option value="">
                               Default: {environmentLabel}
                             </option>
-                            {(envs.data ?? [])
-                              .filter((env) => env.status === "active")
-                              .map((env) => (
-                                <option key={env.id} value={env.id}>
-                                  {environmentDisplayLabel(env)}
-                                </option>
-                              ))}
+                            {activeEnvironments.map((env) => (
+                              <option key={env.id} value={env.id}>
+                                {environmentDisplayLabel(env)}
+                              </option>
+                            ))}
                           </select>
                         </section>
                       )}

@@ -46,7 +46,10 @@ const mockEnvironmentRuntime = vi.hoisted(() => ({
 const mockResolveEnvironmentExecutionTarget = vi.hoisted(() => vi.fn());
 const mockInstanceSettingsService = vi.hoisted(() => ({
   get: vi.fn(async () => ({ defaultEnvironmentId: null as string | null })),
-  getGeneral: vi.fn(async () => ({ censorUsernameInLogs: false })),
+  getGeneral: vi.fn(async () => ({
+    censorUsernameInLogs: false,
+    executionMode: "any" as "any" | "kubernetes",
+  })),
   getExperimental: vi.fn(async () => ({ enableManagedSandboxOnly: false })),
 }));
 
@@ -183,6 +186,10 @@ describe("agent test-environment route", () => {
     vi.resetModules();
     vi.clearAllMocks();
     mockInstanceSettingsService.get.mockResolvedValue({ defaultEnvironmentId: null });
+    mockInstanceSettingsService.getGeneral.mockResolvedValue({
+      censorUsernameInLogs: false,
+      executionMode: "any",
+    });
     mockInstanceSettingsService.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: false });
     mockEnvironmentService.findManagedSandboxEnvironment.mockResolvedValue(null);
     mockAccessService.decide.mockResolvedValue({
@@ -241,6 +248,71 @@ describe("agent test-environment route", () => {
 
   afterEach(async () => {
     await unregisterTestAdapter("external_test");
+  });
+
+  describe("Devin CLI readiness", () => {
+    const environmentId = "11111111-1111-4111-8111-111111111111";
+    const probe = vi.fn();
+
+    beforeEach(async () => {
+      const { registerServerAdapter, requireServerAdapter } = await import("../adapters/index.js");
+      registerServerAdapter({ ...requireServerAdapter("devin_local"), testEnvironment: probe });
+    });
+
+    afterEach(async () => {
+      await unregisterTestAdapter("devin_local");
+    });
+
+    async function expectRemoteRejection(selectedEnvironmentId: string | null) {
+      const app = await createApp();
+      const res = await request(app)
+        .post("/api/companies/company-1/adapters/devin_local/test-environment")
+        .send({ environmentId: selectedEnvironmentId });
+
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        status: "fail",
+        checks: [{ code: "devin_remote_target_unsupported", level: "error" }],
+      });
+      expect(mockEnvironmentRuntime.acquireRunLease).not.toHaveBeenCalled();
+      expect(mockEnvironmentRuntime.realizeWorkspace).not.toHaveBeenCalled();
+      expect(mockResolveEnvironmentExecutionTarget).not.toHaveBeenCalled();
+      expect(probe).not.toHaveBeenCalled();
+    }
+
+    it.each(["ssh", "sandbox", "plugin"])("rejects a selected %s environment before probing", async (driver) => {
+      mockEnvironmentService.getById.mockResolvedValue({
+        id: environmentId, name: "Remote", driver, status: "active", config: { provider: "fake-plugin" },
+      });
+
+      await expectRemoteRejection(environmentId);
+    });
+
+    it("rejects the managed sandbox when policy redirects an explicitly selected local environment", async () => {
+      mockEnvironmentService.getById.mockResolvedValue({
+        id: environmentId, name: "Local", driver: "local", status: "active", config: {},
+      });
+      mockInstanceSettingsService.getExperimental.mockResolvedValue({ enableManagedSandboxOnly: true });
+      mockEnvironmentService.findManagedSandboxEnvironment.mockResolvedValue({
+        id: "44444444-4444-4444-8444-444444444444",
+        name: "Managed sandbox",
+        driver: "sandbox",
+        status: "active",
+        config: { provider: "fake-plugin" },
+      });
+
+      await expectRemoteRejection(environmentId);
+      expect(mockEnvironmentService.findManagedSandboxEnvironment).toHaveBeenCalledWith("company-1");
+    });
+
+    it("rejects forced Kubernetes execution when the agent inherits the instance environment", async () => {
+      mockInstanceSettingsService.getGeneral.mockResolvedValue({
+        censorUsernameInLogs: false,
+        executionMode: "kubernetes",
+      });
+
+      await expectRemoteRejection(null);
+    });
   });
 
   it("tests the instance default sandbox when the agent inherits its environment", async () => {

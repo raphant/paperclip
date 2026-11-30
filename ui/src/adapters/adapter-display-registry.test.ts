@@ -22,6 +22,7 @@ describe("adapter display registry", () => {
       acpx_local: "ACPX (retired)",
       cursor: "Cursor",
       gemini_local: "Gemini CLI",
+      devin_local: "Devin CLI",
       grok_local: "Grok Build",
       kimi_local: "Kimi Code",
       hermes_local: "Hermes",

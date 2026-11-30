@@ -581,7 +581,10 @@ import {
   type ProviderResourceDisposition,
 } from "./environment-runtime.js";
 import { skillVersionSelectionMap } from "./runtime-skill-selections.js";
-import { environmentRunOrchestrator } from "./environment-run-orchestrator.js";
+import {
+  assertAdapterSupportsRunEnvironment,
+  environmentRunOrchestrator,
+} from "./environment-run-orchestrator.js";
 import { isUnsafeSessionWorkspaceCwd } from "./session-workspace-cwd.js";
 import {
   clearHeartbeatRunRuntimeStatus,
@@ -14421,6 +14424,7 @@ export function heartbeatService(
     ) {
       return false;
     }
+    if (input.adapterType === "devin_local") return true;
     if (
       !["claude_local", "codex_local", "gemini_local"].includes(
         input.adapterType,
@@ -21183,6 +21187,9 @@ export function heartbeatService(
           : selectedEnvironmentId
             ? await environmentsSvc.getById(selectedEnvironmentId)
             : null;
+      if (selectedEnvironmentForConfig) {
+        assertAdapterSupportsRunEnvironment(agent.adapterType, selectedEnvironmentForConfig);
+      }
       const nativeChatWorkspaceScope = await findNativeChatWorkspaceScope(db, {
         adapterType: agent.adapterType,
         environmentDriver: selectedEnvironmentForConfig?.driver ?? null,

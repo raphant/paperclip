@@ -801,6 +801,27 @@ describe("AgentConfigForm environment selector", () => {
     expect(result.onSave.mock.calls[0][0].adapterConfig.effort).toBeUndefined();
   });
 
+  it("edits Devin's saved thinking effort and lets a new hire set a working directory", async () => {
+    const result = await renderForm([], {
+      adapterType: "devin_local",
+      adapterConfig: { model: "swe-2-flash-medium", thinkingEffort: "high" },
+    });
+    roots.push(result.root);
+    const cwd = result.container.querySelector<HTMLInputElement>('input[placeholder="/path/to/project"]')!;
+    expect(cwd.value).toBe("");
+    await act(async () => setInputValue(cwd, "/tmp/devin-workspace"));
+    await clickByText(result.container, "High");
+    await clickByText(document.body, "Maxmax");
+    await clickByText(result.container, "Save");
+    expect(result.onSave).toHaveBeenCalledWith(expect.objectContaining({
+      adapterConfig: expect.objectContaining({
+        model: "swe-2-flash-medium",
+        thinkingEffort: "max",
+        cwd: "/tmp/devin-workspace",
+      }),
+    }));
+  });
+
   it("hides the environment override when Local is the only configured environment", async () => {
     const result = await renderForm([
       makeEnvironment({ id: "local-1", name: "Local", driver: "local" }),

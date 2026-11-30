@@ -45,6 +45,7 @@ beforeEach(async () => {
   invites.copy.mockResolvedValue(undefined);
   state.adapters = [
     { type: "codex_local", loaded: true },
+    { type: "devin_local", loaded: true },
     { type: "paperclip_runner", loaded: true },
     { type: "claude_local", loaded: true, disabled: true },
   ];
@@ -98,6 +99,17 @@ it("requires a name and an enabled adapter before navigating", async () => {
   expect(query.get("name")).toBe("Ada & Co");
   expect(query.get("adapterType")).toBe("codex_local");
 });
+
+it("offers Devin CLI in the standard local adapter picker", async () => {
+  await name();
+  const devin = document.querySelector<HTMLInputElement>('input[value="devin_local"]')!;
+  expect(devin.closest("label")?.textContent).toBe("Devin CLI");
+  await act(async () => devin.click());
+  await click("Configure agent");
+  const query = new URL(state.navigate.mock.calls[0][0], "http://local").searchParams;
+  expect(query.get("adapterType")).toBe("devin_local");
+});
+
 it("offers native Codex, Claude ACPX, and OpenCode runners", async () => {
   await name();
   await act(async () =>
@@ -147,6 +159,7 @@ it("offers Claude, Codex, OpenCode, and Grok on Cloud, even with the runner enab
         "cursor",
         "cursor_cloud",
         "gemini_local",
+        "devin_local",
         "grok_local",
         "kimi_local",
         "pi_local",

@@ -3984,6 +3984,8 @@ function normalizeConfiguredPaperclipRuntimeSkills(
     ).trim();
     const source = asString(entry.source, "").trim();
     if (!key || !runtimeName || !source) continue;
+    // The runtime name is one directory entry beneath the agent's skills directory.
+    if (runtimeName === "." || runtimeName === ".." || /[/\\\x00]/.test(runtimeName)) continue;
     out.push({
       key,
       runtimeName,
@@ -4279,7 +4281,7 @@ export async function ensurePaperclipSkillSymlink(
   return "repaired";
 }
 
-async function hashSkillDirectory(root: string): Promise<string> {
+export async function hashSkillDirectory(root: string): Promise<string> {
   const hash = createHash("sha256");
 
   async function visit(candidate: string, relativePath: string): Promise<void> {

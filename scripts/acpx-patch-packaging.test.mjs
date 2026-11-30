@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -440,4 +441,111 @@ test("installed ACPX runtime persists and restores optional goal capabilities", 
   assert.deepEqual(JSON.parse(JSON.stringify(helpers.restoredGoalCapability(saved))), goal);
   assert.equal(helpers.persistedGoalCapability({ ...goal, version: 2 }), undefined);
   assert.equal(helpers.persistedGoalCapability({ ...goal, actions: ["set"] }), undefined);
+});
+
+async function runDirectoryTestProvider() {
+  const { appendFileSync } = await import("node:fs");
+  const { createInterface } = await import("node:readline");
+  const [reconnectMethod, fallback] = process.argv.slice(2);
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    if (id === undefined) continue;
+    const response = { jsonrpc: "2.0", id };
+    switch (method) {
+      case "initialize":
+        response.result = {
+          protocolVersion: 1,
+          agentCapabilities: reconnectMethod === "session/resume"
+            ? { sessionCapabilities: { resume: {} } }
+            : { loadSession: true },
+        };
+        break;
+      case "session/new":
+      case "session/load":
+      case "session/resume":
+        appendFileSync("requests.jsonl", JSON.stringify({ method, params }) + "\n");
+        if (method === "session/new") response.result = { sessionId: "provider-session" };
+        else if (fallback === "true") response.error = { code: -32603, message: "session unavailable" };
+        else response.result = {};
+        break;
+      case "session/prompt":
+        response.result = { stopReason: "end_turn" };
+        break;
+      default:
+        response.error = { code: -32601, message: "Method not found" };
+    }
+    process.stdout.write(JSON.stringify(response) + "\n");
+  }
+}
+
+async function runDirectoryTestClient() {
+  const { default: assert } = await import("node:assert/strict");
+  const { join } = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+  const [runtimePath, phase, reconnectMethod, fallback, directory] = process.argv.slice(2);
+  const cwd = process.cwd();
+  const { createAcpRuntime, createAgentRegistry, createRuntimeStore } = await import(pathToFileURL(runtimePath));
+  const runtime = createAcpRuntime({
+    cwd,
+    agentRegistry: createAgentRegistry({
+      overrides: { fixture: [process.execPath, join(cwd, "provider.mjs"), reconnectMethod, fallback] },
+    }),
+    sessionStore: createRuntimeStore({ stateDir: join(cwd, "state") }),
+    permissionMode: "approve-reads",
+    timeoutMs: 5000,
+  });
+  const session = { sessionKey: "fixture", agent: "fixture" };
+  try {
+    if (phase === "create") {
+      await runtime.ensureSession({
+        ...session,
+        mode: "persistent",
+        ...(directory === undefined ? {} : { sessionOptions: { additionalDirectories: [directory] } }),
+      });
+    } else {
+      const handle = await runtime.findSession(session);
+      assert.equal(handle?.backendSessionId, "provider-session");
+      const turn = runtime.startTurn({ handle, text: "continue", mode: "prompt", requestId: "reconnect" });
+      const result = await turn.result;
+      assert.equal(result.stopReason, "end_turn", JSON.stringify(result));
+    }
+  } finally {
+    await runtime.shutdown();
+  }
+}
+
+test("installed ACPX sends saved additional directories when a new process reconnects", async (t) => {
+  const requireAdapterUtils = createRequire(new URL("../packages/adapter-utils/package.json", import.meta.url));
+  const runtimePath = requireAdapterUtils.resolve("acpx/runtime");
+  for (const scenario of [
+    { name: "load", reconnectMethod: "session/load" },
+    { name: "resume", reconnectMethod: "session/resume" },
+    { name: "load failure followed by a fresh session", reconnectMethod: "session/load", fallback: true },
+    { name: "legacy payload", reconnectMethod: "session/load", omitDirectories: true },
+  ]) {
+    await t.test(scenario.name, (t) => {
+      const cwd = realpathSync(mkdtempSync(join(tmpdir(), "paperclip-acpx-directories-")));
+      t.after(() => rmSync(cwd, { recursive: true, force: true }));
+      const skillsRoot = join(cwd, "agent skills");
+      if (!scenario.omitDirectories) mkdirSync(skillsRoot);
+      writeFileSync(join(cwd, "provider.mjs"), `await (${runDirectoryTestProvider})();`);
+      writeFileSync(join(cwd, "client.mjs"), `await (${runDirectoryTestClient})();`);
+      for (const phase of ["create", "reconnect"]) {
+        const args = [join(cwd, "client.mjs"), runtimePath, phase, scenario.reconnectMethod, String(!!scenario.fallback)];
+        if (phase === "create" && !scenario.omitDirectories) args.push(skillsRoot);
+        execFileSync(process.execPath, args, { cwd, timeout: 15000 });
+      }
+      const params = {
+        cwd,
+        mcpServers: [],
+        ...(scenario.omitDirectories ? {} : { additionalDirectories: [skillsRoot] }),
+      };
+      const requests = readFileSync(join(cwd, "requests.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+      assert.deepEqual(requests, [
+        { method: "session/new", params },
+        { method: scenario.reconnectMethod, params: { sessionId: "provider-session", ...params } },
+        ...(scenario.fallback ? [{ method: "session/new", params }] : []),
+      ]);
+    });
+  }
 });

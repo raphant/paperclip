@@ -95,12 +95,15 @@ import {
 import type { PluginWorkerManager } from "../services/plugin-worker-manager.js";
 import { environmentService } from "../services/environments.js";
 import { resolveEnvironmentExecutionTarget } from "../services/environment-execution-target.js";
+import { getAdapterEnvironmentRejection } from "../services/adapter-environment-compatibility.js";
+import { isExecutionForcedToKubernetes } from "../services/execution-allowlist.js";
 import { environmentRuntimeService } from "../services/environment-runtime.js";
 import { resolvePluginSandboxProviderDriverByKey } from "../services/plugin-environment-driver.js";
 import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
 import type {
   AdapterEnvironmentCheck,
   AdapterEnvironmentTestResult,
+  ServerAdapterModule,
 } from "@paperclipai/adapter-utils";
 import { evaluateCodexCredentialReadiness } from "@paperclipai/adapter-codex-local/server";
 import type { AdapterAuthSignal, AdapterAuthSignalResponse, CodexAccountBindingClaim } from "@paperclipai/shared";
@@ -1180,8 +1183,9 @@ export function agentRoutes(
   /**
    * Resolve the execution target the adapter should run its test probes against.
    *
-   * - No environmentId / local environment → returns a local target so the
-   *   adapter probes the Paperclip host (legacy behavior).
+   * - Local-only adapters reject remote targets after instance policy applies.
+   * - No environmentId / local environment → leaves the target unset so the
+   *   adapter probes the Paperclip host.
    * - SSH environment → builds an SSH execution target from the environment
    *   config so the adapter probes the remote box. No lease is required:
    *   the SSH spec is fully derived from the saved environment config.
@@ -1205,12 +1209,18 @@ export function agentRoutes(
     release: (status?: "released" | "failed") => Promise<void>;
   }> {
     const noopRelease = async () => {};
+    const adapter = findActiveServerAdapter(input.adapterType);
 
-    if (!input.environmentId) {
+    // Forced Kubernetes execution always selects a sandbox driver.
+    const forcedRejection =
+      adapter?.localOnly && isExecutionForcedToKubernetes(await instanceSettings.getGeneral())
+        ? getAdapterEnvironmentRejection(adapter, "sandbox")
+        : null;
+    if (forcedRejection || !input.environmentId) {
       return {
         executionTarget: null,
         environmentName: null,
-        fallbackChecks: [],
+        fallbackChecks: forcedRejection ? [forcedRejection] : [],
         release: noopRelease,
       };
     }
@@ -1265,11 +1275,12 @@ export function agentRoutes(
       }
     }
 
-    if (environment.driver === "local") {
+    const rejection = getAdapterEnvironmentRejection(adapter, environment.driver);
+    if (rejection || environment.driver === "local") {
       return {
         executionTarget: null,
         environmentName: environment.name,
-        fallbackChecks: [],
+        fallbackChecks: rejection ? [rejection] : [],
         release: noopRelease,
       };
     }
@@ -3316,6 +3327,7 @@ export function agentRoutes(
   async function assertAdapterTestEnvironmentForCompany(
     companyId: string,
     environmentId: string,
+    adapter?: Pick<ServerAdapterModule, "localOnly">,
   ): Promise<void> {
     const environment = await environmentsSvc.getById(environmentId);
     if (!environment) {
@@ -3330,7 +3342,7 @@ export function agentRoutes(
       });
     }
     await assertEnvironmentSelectionForCompany(environmentsSvc, companyId, environmentId, {
-      allowedDrivers: ADAPTER_TEST_ALLOWED_ENVIRONMENT_DRIVERS,
+      allowedDrivers: adapter?.localOnly ? undefined : ADAPTER_TEST_ALLOWED_ENVIRONMENT_DRIVERS,
     });
   }
 
@@ -3446,7 +3458,7 @@ export function agentRoutes(
       // Fail closed on a foreign environment before any secret resolution, env
       // merge, target resolution, sandbox lease, or adapter test runs.
       if (requestedEnvironmentId) {
-        await assertAdapterTestEnvironmentForCompany(companyId, requestedEnvironmentId);
+        await assertAdapterTestEnvironmentForCompany(companyId, requestedEnvironmentId, adapter);
       }
       // Agent reads redact every plain environment value. When this is a saved
       // agent test, restore those display-only placeholders from the
@@ -3560,10 +3572,8 @@ export function agentRoutes(
           }
         }
 
-        // If the caller explicitly selected an environment, never fall back to
-        // probing the host when we couldn't resolve that environment's
-        // execution target. Surface the diagnostic checks instead.
-        if (requestedEnvironmentId && !executionTarget && fallbackChecks.length > 0) {
+        // Report target selection failures without probing the host.
+        if (!executionTarget && fallbackChecks.length > 0) {
           const combinedChecks = [...fallbackChecks, ...environmentEnvChecks];
           const status: AdapterEnvironmentTestResult["status"] = combinedChecks.some((c) => c.level === "error")
             ? "fail"

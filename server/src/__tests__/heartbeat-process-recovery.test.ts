@@ -2940,7 +2940,10 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
     });
   });
 
-  it("snapshots and drains a server-stdio ACP run before embedded database shutdown", async () => {
+  it.each([
+    { adapterType: "codex_local", contextSnapshot: { executionEngine: "acp", processTopology: "server_stdio" } },
+    { adapterType: "devin_local", contextSnapshot: {} },
+  ])("snapshots and drains a server-stdio ACP run before embedded database shutdown ($adapterType)", async ({ adapterType, contextSnapshot }) => {
     const child = spawnAliveProcess();
     childProcesses.add(child);
     expect(child.pid).toBeGreaterThan(0);
@@ -2948,10 +2951,8 @@ describeEmbeddedPostgres("heartbeat orphaned process recovery", () => {
       agentStatus: "running",
       processPid: child.pid ?? null,
       processGroupId: null,
-      contextSnapshot: {
-        executionEngine: "acp",
-        processTopology: "server_stdio",
-      },
+      adapterType,
+      contextSnapshot,
     });
 
     await withTempPaperclipHome(async (home) => {

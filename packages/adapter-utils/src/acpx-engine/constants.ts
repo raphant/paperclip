@@ -29,6 +29,7 @@ export const ACPX_DUPLEX_LOSS_CANCEL_DEADLINE_MS = 30_000;
 export const ACPX_ADAPTER_AGENT_IDS = {
   claude_local: "claude",
   codex_local: "codex",
+  devin_local: "devin",
   gemini_local: "gemini",
   kimi_local: "kimi",
   custom_acp: "custom",

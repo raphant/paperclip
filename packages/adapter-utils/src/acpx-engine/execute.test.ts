@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AcpRuntimeOptions } from "acpx/runtime";
+import type { AcpRuntime, AcpRuntimeOptions } from "acpx/runtime";
 import type { AdapterExecutionContext, AdapterRuntimeMcpAccess } from "@paperclipai/adapter-utils";
 import {
   DEFAULT_REMOTE_SANDBOX_ADAPTER_TIMEOUT_SEC,
@@ -36,7 +36,8 @@ import {
   summarizeAcpxTurnUsage,
   type AcpxEngineExecutorOptions,
 } from "./execute.js";
-import { ACPX_HANDSHAKE_TIMEOUT_MS } from "./constants.js";
+import { ACPX_HANDSHAKE_TIMEOUT_MS, acpxAgentIdForAdapterType } from "./constants.js";
+import { resolveSessionCompactionPolicy } from "../session-compaction.js";
 import { runChildProcess } from "../server-utils.js";
 import { setExpensiveWorkspaceGitExecutor } from "../git-workspace-sync.js";
 import { resolveReferencedSourceIgnore } from "../sandbox-managed-runtime.js";
@@ -375,6 +376,174 @@ const ALLOWED_TURN_SPAN_ATTRIBUTE_KEYS = new Set<string>([
 ]);
 
 describe("shared ACPX engine runtime behavior", () => {
+  it("keeps the default terminal capability and effort config key when the adapter omits overrides", async () => {
+    const root = await makeTempRoot();
+    const run = await runExecutor({
+      agent: "custom",
+      agentCommand: "node ./fake-acp.js",
+      cwd: root,
+      stateDir: path.join(root, "state"),
+      env: { HOME: root },
+      thinkingEffort: "high",
+    });
+
+    expect(run.runtimeOptions[0]).not.toHaveProperty("terminal");
+    expect(run.configOptions).toEqual([{ key: "effort", value: "high" }]);
+  });
+
+  it("uses only Devin's skill workspace in fresh sessions and refreshes stored options on resume", async ({ onTestFinished }) => {
+    const root = await makeTempRoot();
+    const home = path.join(root, "home");
+    const skillsHome = path.join(home, ".config", "devin", "skills");
+    const project = path.join(root, "project");
+    const paperclipHome = path.join(root, "paperclip");
+    vi.stubEnv("PAPERCLIP_HOME", paperclipHome);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const skill = await createSkill(path.join(root, "skills"), "review");
+    const personalSkill = await createSkill(skillsHome, "personal");
+    await createSkill(path.join(project, ".devin", "skills"), "project");
+    const warmHandles: NonNullable<AcpxEngineExecutorOptions["warmHandles"]> = new Map();
+    const close = vi.fn(async () => {});
+    const setConfigOption = vi.fn<NonNullable<AcpRuntime["setConfigOption"]>>(async () => {});
+    const sessionEnvs: Array<{ runId?: string; apiKey?: string; home?: string }> = [];
+    const sessionStarts: Array<string | undefined> = [];
+    const workspaceOptions: Array<string[] | undefined> = [];
+    const readRunEnv = (env?: Record<string, string>) => ({
+      runId: env?.PAPERCLIP_RUN_ID,
+      apiKey: env?.PAPERCLIP_API_KEY,
+      home: env?.HOME,
+    });
+    const createRuntime = vi.fn<NonNullable<AcpxEngineExecutorOptions["createRuntime"]>>((options) => {
+      const sessionStore = options.sessionStore!;
+      const handle = {
+        backendSessionId: "acp-session",
+        agentSessionId: "provider-session",
+        runtimeSessionName: "devin-session",
+      };
+      return {
+        ...buildRuntime(),
+        setConfigOption,
+        close,
+        ensureSession: async (input: Parameters<AcpRuntime["ensureSession"]>[0]) => {
+          sessionStarts.push(input.resumeSessionId);
+          const additionalDirectories = input.sessionOptions?.additionalDirectories;
+          workspaceOptions.push(additionalDirectories);
+          if (input.resumeSessionId) {
+            const record = await sessionStore.load(input.sessionKey);
+            expect(record?.acpSessionId).toBe(input.resumeSessionId);
+            expect(record?.agentSessionId).toBe(handle.agentSessionId);
+            expect(record?.acpx?.session_options?.additional_directories).toEqual(additionalDirectories);
+            sessionEnvs.push(readRunEnv(record?.acpx?.session_options?.env));
+          } else {
+            const env = input.sessionOptions?.env;
+            sessionEnvs.push(readRunEnv(env));
+            const timestamp = new Date().toISOString();
+            await sessionStore.save({
+              schema: "acpx.session.v1",
+              acpxRecordId: input.sessionKey,
+              acpSessionId: handle.backendSessionId,
+              agentSessionId: handle.agentSessionId,
+              agentCommand: "node ./fake-acp.js",
+              cwd: project,
+              createdAt: timestamp,
+              lastUsedAt: timestamp,
+              lastSeq: 0,
+              eventLog: { active_path: "events.jsonl", segment_count: 0, max_segment_bytes: 1024, max_segments: 1 },
+              messages: [],
+              updated_at: timestamp,
+              cumulative_token_usage: {},
+              request_token_usage: {},
+              acpx: { session_options: { env, additional_directories: [path.join(root, "stale-workspace")] } },
+            });
+          }
+          return { ...handle, acpxRecordId: input.sessionKey };
+        },
+      } as never;
+    });
+    const execute = createAcpxEngineExecutor({
+      adapterType: "devin_local",
+      terminal: false,
+      thinkingConfigKey: "thought_level",
+      warmHandles,
+      createRuntime,
+    });
+    const context = {
+      agent: { id: "devin-agent", companyId: "company-1" },
+      config: {
+        agent: "devin",
+        agentCommand: "node ./fake-acp.js",
+        cwd: project,
+        stateDir: path.join(root, "state"),
+        warmHandleIdleMs: 0,
+        thinkingEffort: "max",
+        env: { HOME: home },
+        additionalDirectories: [path.join(root, "ignored-config-workspace")],
+        paperclipRuntimeSkills: [skill],
+        paperclipSkillSync: { desiredSkills: [skill.key] },
+      },
+      context: {},
+      onLog: async () => {},
+      onMeta: async () => {},
+    };
+
+    const first = await execute({
+      ...context, runId: "devin-run-1", authToken: "mock-run-key-1", runtime: {},
+    } as never);
+    expect(first.exitCode, first.errorMessage ?? undefined).toBe(0);
+    expect(first.sessionParams?.acpSessionId).toBe("acp-session");
+    expect(first.sessionParams?.agentSessionId).toBe("provider-session");
+    expect(warmHandles.size).toBe(0);
+    expect(close).toHaveBeenCalledWith(expect.objectContaining({ discardPersistentState: false }));
+    expect(workspaceOptions[0]).toHaveLength(1);
+    const workspace = workspaceOptions[0]![0]!;
+    expect(path.relative(paperclipHome, workspace)).toMatch(/^instances[/\\]/);
+    const installedSkill = path.join(workspace, ".devin", "skills", skill.runtimeName);
+    expect(await fs.readFile(path.join(installedSkill, "SKILL.md"), "utf8")).toContain("# review");
+    expect((await fs.lstat(installedSkill)).isSymbolicLink()).toBe(false);
+    expect(await pathExists(path.join(personalSkill.source, "SKILL.md"))).toBe(true);
+    expect(await fs.readdir(skillsHome)).toEqual(["personal"]);
+    expect(await fs.readdir(path.join(project, ".devin", "skills"))).toEqual(["project"]);
+
+    const resumed = await execute({
+      ...context, runId: "devin-run-2", authToken: "mock-run-key-2",
+      runtime: { sessionParams: first.sessionParams },
+    } as never);
+    expect(resumed.exitCode, resumed.errorMessage ?? undefined).toBe(0);
+    expect(resumed.sessionParams?.agentSessionId).toBe(first.sessionParams?.agentSessionId);
+    expect(warmHandles.size).toBe(0);
+    expect(createRuntime).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(sessionStarts).toEqual([undefined, "acp-session"]);
+    expect(workspaceOptions).toEqual([[workspace], [workspace]]);
+    expect(createRuntime.mock.calls.map(([options]) => options.cwd)).toEqual([project, project]);
+    expect(sessionEnvs).toEqual([
+      { runId: "devin-run-1", apiKey: "mock-run-key-1", home },
+      { runId: "devin-run-2", apiKey: "mock-run-key-2", home },
+    ]);
+    expect(createRuntime.mock.calls.map(([options]) => options.terminal)).toEqual([false, false]);
+    expect(setConfigOption.mock.calls.map(([option]) => option)).toEqual([
+      expect.objectContaining({ key: "thought_level", value: "max" }),
+      expect.objectContaining({ key: "thought_level", value: "max" }),
+    ]);
+    const cleared = await execute({
+      ...context, runId: "devin-run-3", authToken: "mock-run-key-3",
+      config: { ...context.config, paperclipSkillSync: { desiredSkills: [] } },
+      runtime: { sessionParams: resumed.sessionParams },
+    } as never);
+    expect(cleared.exitCode, cleared.errorMessage ?? undefined).toBe(0);
+    expect(workspaceOptions[2]).toEqual([]);
+    expect(sessionStarts[2]).toBeUndefined();
+    expect(await pathExists(path.join(installedSkill, "SKILL.md"))).toBe(true);
+  });
+
+  it("registers Devin for ACP session resume with the Gemini compaction defaults", () => {
+    expect(acpxAgentIdForAdapterType("devin_local")).toBe("devin");
+    const resolved = resolveSessionCompactionPolicy("devin_local", {});
+    expect(resolved.adapterSessionManagement?.supportsSessionResume).toBe(true);
+    expect(resolved.source).toBe("adapter_default");
+    expect(resolved.policy).toEqual(resolveSessionCompactionPolicy("gemini_local", {}).policy);
+  });
+
   it.each(["claude", "codex", "gemini", "kimi", "custom"])("defaults the legacy %s engine to full auto on fresh and resumed runs", async (agent) => {
     const root = await makeTempRoot();
     const config = {

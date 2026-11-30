@@ -457,7 +457,7 @@ export interface AdapterRuntimeCommandSpec {
 
 export interface AcpTargetDescriptor {
   agentId: "claude" | "codex" | "gemini" | "custom" | (string & {});
-  skillsMode: "ephemeral" | "unsupported";
+  skillsMode: "ephemeral" | "persistent" | "unsupported";
   prerequisites: {
     nodeRange?: string;
     packages?: string[];
@@ -523,6 +523,9 @@ export interface ServerAdapterModule {
   // All flags are optional — when undefined, the server falls back to
   // legacy hardcoded lists for built-in adapters.
   // ---------------------------------------------------------------------------
+
+  /** Reject nonlocal environments before preparing a run or testing readiness. */
+  localOnly?: Pick<AdapterEnvironmentCheck, "code" | "message">;
 
   /**
    * Adapter supports managed instructions bundle (AGENTS.md files).

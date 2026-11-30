@@ -49,7 +49,9 @@ import { buildWorkspaceRealizationRequest } from "./workspace-realization.js";
 import { executionWorkspaceService } from "./execution-workspaces.js";
 import { logActivity } from "./activity-log.js";
 import { logger } from "../middleware/logger.js";
+import { findActiveServerAdapter } from "../adapters/registry.js";
 import { parseObject } from "../adapters/utils.js";
+import { getAdapterEnvironmentRejection } from "./adapter-environment-compatibility.js";
 import type { RealizedExecutionWorkspace } from "./workspace-runtime.js";
 import type { PluginWorkerManager } from "./plugin-worker-manager.js";
 
@@ -93,6 +95,23 @@ export class EnvironmentRunError extends Error {
     this.driver = details?.driver;
     this.provider = details?.provider;
     this.cause = details?.cause;
+  }
+}
+
+export function assertAdapterSupportsRunEnvironment(
+  adapterType: string | null,
+  environment: Pick<Environment, "id" | "driver">,
+): void {
+  if (!adapterType) return;
+  const rejection = getAdapterEnvironmentRejection(
+    findActiveServerAdapter(adapterType),
+    environment.driver,
+  );
+  if (rejection) {
+    throw new EnvironmentRunError("unsupported_adapter_environment", rejection.message, {
+      environmentId: environment.id,
+      driver: environment.driver,
+    });
   }
 }
 
@@ -211,6 +230,7 @@ export function environmentRunOrchestrator(
     executionWorkspaceSettings: IssueExecutionWorkspaceSettings | null;
     adapterType: string | null;
   }): Promise<EnvironmentRuntimeLeaseRecord> {
+    assertAdapterSupportsRunEnvironment(input.adapterType, input.environment);
     try {
       return await environmentRuntime.acquireRunLease(input);
     } catch (err) {
