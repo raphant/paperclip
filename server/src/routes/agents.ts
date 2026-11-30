@@ -5456,15 +5456,26 @@ export function agentRoutes(
       && (requestedAiConnection === undefined
         || requestedAiConnection === null
         || isDeepStrictEqual(requestedAiConnection, existingAiConnection));
-    if (clearingUnsupportedAiConnection) {
+    const boardClearingAiConnection =
+      req.actor.type === "board"
+      && touchesAdapterConfiguration
+      && Boolean(existingAiConnection)
+      && requestedRuntimeConfig !== null
+      && hasOwn(requestedRuntimeConfig, "aiConnection")
+      && requestedRuntimeConfig.aiConnection === null;
+    const clearingAiConnection = clearingUnsupportedAiConnection || boardClearingAiConnection;
+    if (clearingAiConnection) {
       requestedRuntimeConfig = requestedRuntimeConfig
         ? { ...requestedRuntimeConfig }
         : { ...existing.runtimeConfig };
       delete requestedRuntimeConfig.aiConnection;
     } else if (existingAiConnection && requestedRuntimeConfig && !requestedRuntimeConfig.aiConnection) {
       requestedRuntimeConfig.aiConnection = existingAiConnection;
+    } else if (requestedRuntimeConfig && requestedRuntimeConfig.aiConnection === null) {
+      requestedRuntimeConfig = { ...requestedRuntimeConfig };
+      delete requestedRuntimeConfig.aiConnection;
     }
-    const nextAiBinding = clearingUnsupportedAiConnection
+    const nextAiBinding = clearingAiConnection
       ? undefined
       : aiConnectionBindingSchema.safeParse(requestedRuntimeConfig?.aiConnection ?? existingAiConnection).data;
     if (nextAiBinding) {

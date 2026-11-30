@@ -39,7 +39,7 @@ export function setupEfforts(adapter: string, model = ""): string[] {
     case "grok_local":
       return [...grokLocalReasoningEffortsForModel(model)];
     case "devin_local":
-      return ["medium", "high", "max"];
+      return ["low", "medium", "high", "xhigh", "max"];
     default:
       return [];
   }

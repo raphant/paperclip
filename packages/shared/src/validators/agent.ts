@@ -62,12 +62,11 @@ export const createAgentInstructionsBundleSchema = z.object({
   }),
 });
 
-export const agentRuntimeConfigSchema = z.object({
-  aiConnection: aiConnectionBindingSchema.optional(),
-  debug: z.object({
-    providerTrace: z.literal("raw").optional(),
-  }).strict().optional(),
-}).catchall(z.unknown()).superRefine((value, ctx) => {
+const agentRuntimeConfigDebugSchema = z.object({
+  providerTrace: z.literal("raw").optional(),
+}).strict().optional();
+
+function rejectModelProfilesRuntimeConfig(value: Record<string, unknown>, ctx: z.RefinementCtx) {
   if (Object.prototype.hasOwnProperty.call(value, "modelProfiles")) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -75,7 +74,17 @@ export const agentRuntimeConfigSchema = z.object({
       message: "runtimeConfig.modelProfiles is no longer supported",
     });
   }
-});
+}
+
+export const agentRuntimeConfigSchema = z.object({
+  aiConnection: aiConnectionBindingSchema.optional(),
+  debug: agentRuntimeConfigDebugSchema,
+}).catchall(z.unknown()).superRefine(rejectModelProfilesRuntimeConfig);
+
+const updateAgentRuntimeConfigSchema = z.object({
+  aiConnection: aiConnectionBindingSchema.nullable().optional(),
+  debug: agentRuntimeConfigDebugSchema,
+}).catchall(z.unknown()).superRefine(rejectModelProfilesRuntimeConfig);
 
 export const createAgentSchema = z.object({
   name: z.string().min(1),
@@ -142,10 +151,11 @@ export const createAgentHireSchema = createAgentSchema.extend({
 export type CreateAgentHire = z.infer<typeof createAgentHireSchema>;
 
 export const updateAgentSchema = objectWithoutDefaults(
-  createAgentSchema.omit({ permissions: true, onboardingFirstAgent: true }),
+  createAgentSchema.omit({ permissions: true, onboardingFirstAgent: true, runtimeConfig: true }),
 )
   .partial()
   .extend({
+    runtimeConfig: updateAgentRuntimeConfigSchema.optional(),
     permissions: z.never().optional(),
     replaceAdapterConfig: z.boolean().optional(),
     status: z.enum(AGENT_STATUSES).optional(),

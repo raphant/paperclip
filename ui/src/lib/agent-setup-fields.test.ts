@@ -19,7 +19,7 @@ describe("model-specific setup efforts", () => {
     expect(setupEfforts("codex_local", "gpt-6-sol")).toContain("ultra");
   });
 
-  it("offers medium, high, and max thinking for Devin CLI", () => {
-    expect(setupEfforts("devin_local")).toEqual(["medium", "high", "max"]);
+  it("offers low through max thinking for Devin CLI", () => {
+    expect(setupEfforts("devin_local")).toEqual(["low", "medium", "high", "xhigh", "max"]);
   });
 });

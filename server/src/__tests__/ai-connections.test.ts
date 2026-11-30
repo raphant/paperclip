@@ -908,6 +908,18 @@ describe("AI connection recovery delivery", () => {
       .send({ adapterType: "codex_local", adapterConfig: { model: "gpt-6-sol" } });
     expect(toCodexWithoutConnection.status, JSON.stringify(toCodexWithoutConnection.body)).toBe(422);
 
+    const toCodexBoardClearingConnection = await request(app)
+      .patch(`/api/agents/${codexSwitchId}`)
+      .send({
+        adapterType: "codex_local",
+        adapterConfig: { model: "gpt-6.2-astra" },
+        runtimeConfig: { aiConnection: null, heartbeat: { enabled: false } },
+      });
+    expect(toCodexBoardClearingConnection.status, JSON.stringify(toCodexBoardClearingConnection.body)).toBe(200);
+    expect(toCodexBoardClearingConnection.body.adapterType).toBe("codex_local");
+    expect(toCodexBoardClearingConnection.body.runtimeConfig.aiConnection).toBeUndefined();
+    expect(toCodexBoardClearingConnection.body.runtimeConfig.heartbeat).toEqual({ enabled: false });
+
     const toDevinWithNewConnection = await request(app)
       .patch(`/api/agents/${explicitBindingId}`)
       .send({
