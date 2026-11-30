@@ -5,6 +5,7 @@ export interface ParsedWorkspaceFileRef {
   resourceKind?: "file" | "directory";
   line: number | null;
   column: number | null;
+  section?: string | null;
   projectId?: string | null;
   projectName?: string | null;
   workspaceId?: string | null;
@@ -102,6 +103,38 @@ export function parseWorkspaceFileRef(input: string): ParsedWorkspaceFileRef | n
     line,
     column,
     raw: trimmed,
+  };
+}
+
+/** Parse an ordinary Markdown destination relative to the issue workspace root. */
+export function parseWorkspaceFileDestination(input: string): ParsedWorkspaceFileRef | null {
+  const hash = input.indexOf("#");
+  const rawPath = hash === -1 ? input : input.slice(0, hash);
+  if (rawPath.includes("?")) return null;
+
+  let path: string;
+  let fragment: string;
+  try {
+    path = decodeURIComponent(rawPath).replace(/^\.\//, "");
+    fragment = hash === -1 ? "" : decodeURIComponent(input.slice(hash + 1));
+  } catch {
+    return null;
+  }
+
+  if (path !== path.trim() || /[\x00-\x1f\x7f]/.test(path)) return null;
+  if (/^[a-z][a-z\d+.-]*:/i.test(path)) return null;
+  if (!looksLikeWorkspacePath(path, { allowTrailingSlash: false })) return null;
+  if (!/(?:^|\/)[^/]+\.[a-z\d_+-]+$/i.test(path)) return null;
+
+  const lineLocation = /^L([1-9]\d*)(?:C([1-9]\d*))?$/.exec(fragment);
+  const line = toPositiveInt(lineLocation?.[1]);
+  return {
+    path,
+    resourceKind: "file",
+    line,
+    column: line === null ? null : toPositiveInt(lineLocation?.[2]),
+    section: line === null && fragment ? fragment : null,
+    raw: input,
   };
 }
 

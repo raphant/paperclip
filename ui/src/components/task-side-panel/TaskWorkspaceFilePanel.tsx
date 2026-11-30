@@ -29,6 +29,7 @@ export function TaskWorkspaceFilePanel({
     workspaceId: payload.workspaceId,
     line: payload.line,
     column: payload.column,
+    section: payload.section,
   };
   const resourceQuery = useQuery({
     queryKey: queryKeys.issues.fileResource(issueId, state),
@@ -81,14 +82,15 @@ export function TaskWorkspaceFilePanel({
           ) : null}
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="sr-only" aria-live="polite">{announcement}</div>
         <FileViewerBody
+          issueId={issueId}
+          state={state}
           resolveQuery={resourceQuery}
           contentQuery={contentQuery}
           elapsedMs={0}
           canPreview={resource?.capabilities.preview ?? false}
-          highlightedLine={payload.line}
           onRetry={() => {
             void resourceQuery.refetch();
             if (resource?.capabilities.preview) void contentQuery.refetch();

@@ -9,6 +9,7 @@ import { IssueGalleryContext } from "@/context/IssueGalleryContext";
 import { cn } from "@/lib/utils";
 import { useStreamlinedTaskChatPresentation } from "./presentation-mode";
 import { MarkdownBody } from "@/components/MarkdownBody";
+import { WorkspaceFileMarkdownBody } from "@/components/WorkspaceFileMarkdownBody";
 import {
   ImageGalleryModal,
   type GalleryMediaItem,
@@ -157,10 +158,13 @@ function TaskChatBubbleContent({
     return null;
   }
 
+  // The comment adapter sets renderKey. Transcript-only replies do not have it.
+  const savedComment = item.renderKey !== undefined && item.optimistic !== "pending";
   if (item.author === "system") {
     // Collapsed humanized one-liner, expandable to the full detail (PAP-443).
     return (
       <TaskChatSystemNotice
+        savedComment={savedComment}
         item={item}
         onTryAgainNoLiveExecutionPath={onTryAgainNoLiveExecutionPath}
         tryAgainNoLiveExecutionPathPending={tryAgainNoLiveExecutionPathPending}
@@ -168,6 +172,7 @@ function TaskChatBubbleContent({
     );
   }
 
+  const Body = savedComment ? WorkspaceFileMarkdownBody : MarkdownBody;
   const isHuman = item.author === "human";
   const sentFromIMessage = isHuman && item.sourceChannel === "imessage-photon";
   // Non-image file references ("[name](/api/attachments/…/content)") render as
@@ -243,7 +248,7 @@ function TaskChatBubbleContent({
               : "w-full bg-transparent px-1 text-foreground",
           )}
         >
-          <MarkdownBody
+          <Body
             // The human bubble sits on the solid --liveness-blue accent, so the
             // prose body text must follow the bubble's `text-white` rather than
             // the default light-mode prose color (which reads as black on blue).
@@ -254,9 +259,10 @@ function TaskChatBubbleContent({
             softBreaks
             linkIssueReferences
             onImageClick={openImage}
+            linkWorkspaceFileDestinations={savedComment}
           >
             {bodyText}
-          </MarkdownBody>
+          </Body>
         </div>
       ) : null}
       {imageRefs.length > 0 ? (

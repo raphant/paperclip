@@ -15,14 +15,17 @@ import {
 import { ThemeProvider } from "../context/ThemeContext";
 import { MarkdownBody } from "./MarkdownBody";
 import { queryKeys } from "../lib/queryKeys";
-import type { WorkspaceFileAvailabilityTarget } from "../lib/workspace-file-availability";
+import { WORKSPACE_FILE_AVAILABILITY_PENDING, type WorkspaceFileAvailability } from "../lib/workspace-file-availability";
 
 /** Stands in for a server-confirmed openable reference in the issue's workspace. */
-const OPENABLE_AUTO_TARGET: WorkspaceFileAvailabilityTarget = {
-  workspace: "auto",
-  projectId: null,
-  workspaceId: null,
-  projectName: null,
+const OPENABLE_REF: WorkspaceFileAvailability = {
+  state: "openable",
+  target: {
+    workspace: "auto",
+    projectId: null,
+    workspaceId: null,
+    projectName: null,
+  },
 };
 
 const mockIssuesApi = vi.hoisted(() => ({
@@ -326,7 +329,7 @@ describe("MarkdownBody", () => {
     const html = renderMarkdown(
       "- **MP4**: [`videos/90-days-paperclip/out/90-days-paperclip-1x1.mp4`](/PAP/issues/PAP-10306 \"Publish handoff\")",
       [{ identifier: "PAP-10306", status: "in_review", title: "Publish handoff" }],
-      { resolveWorkspaceFileRef: () => OPENABLE_AUTO_TARGET },
+      { resolveWorkspaceFileRef: () => OPENABLE_REF },
     );
 
     expect(html).toContain('data-workspace-file-link="true"');
@@ -349,7 +352,7 @@ describe("MarkdownBody", () => {
     const html = renderMarkdown(
       "Check `ui/src/pages/IssueDetail.tsx:42` please.",
       [],
-      { resolveWorkspaceFileRef: () => null },
+      { resolveWorkspaceFileRef: () => WORKSPACE_FILE_AVAILABILITY_PENDING },
     );
 
     expect(html).not.toContain("data-workspace-file-link");
@@ -362,7 +365,7 @@ describe("MarkdownBody", () => {
     const html = renderMarkdown(
       "See [`ui/src/a.ts:1`](/PAP/issues/PAP-10306)",
       [{ identifier: "PAP-10306", status: "todo" }],
-      { resolveWorkspaceFileRef: () => null },
+      { resolveWorkspaceFileRef: () => WORKSPACE_FILE_AVAILABILITY_PENDING },
     );
 
     expect(html).not.toContain("data-workspace-file-link");
@@ -373,7 +376,7 @@ describe("MarkdownBody", () => {
     const html = renderMarkdown(
       "Check `ui/src/pages/IssueDetail.tsx:42` please.",
       [],
-      { resolveWorkspaceFileRef: () => OPENABLE_AUTO_TARGET },
+      { resolveWorkspaceFileRef: () => OPENABLE_REF },
     );
 
     expect(html).toContain('data-workspace-file-link="true"');

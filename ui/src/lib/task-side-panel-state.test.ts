@@ -8,6 +8,7 @@ import {
   taskPanelPropertiesTab,
   taskPanelSkillTab,
   taskPanelSubtasksTab,
+  taskPanelWorkspaceFileTab,
   writeTaskSidePanelState,
   shouldSuppressTaskPanelUntilPlan,
   openSkillPanelState,
@@ -62,6 +63,21 @@ describe("task side-panel persistence", () => {
     });
     expect(readTaskSidePanelState("user-2", "company-1", "task-1", true)).toBeNull();
     expect(readTaskSidePanelState("user-1", "company-2", "task-1", true)).toBeNull();
+  });
+
+  it("round-trips heading targets alongside older tabs without a section", () => {
+    const legacy = taskPanelWorkspaceFileTab({ path: "old.md" });
+    const withHeading = taskPanelWorkspaceFileTab({ path: "plan.md", section: "p1-results" });
+    writeTaskSidePanelState("user-1", "company-1", "task-1", {
+      state: { tabs: [legacy, withHeading], activeTabId: withHeading.id },
+      launcherOpen: false,
+      userInteracted: true,
+      autoPlanHandled: false,
+      updatedAt: 1,
+    });
+    expect(readTaskSidePanelState("user-1", "company-1", "task-1", true)?.state.tabs)
+      .toEqual([legacy, withHeading]);
+    expect(taskPanelWorkspaceFileTab({ path: "plan.md", section: "p2" }).id).toBe(withHeading.id);
   });
 
   it("drops file tabs when the experiment is disabled while keeping documents", () => {

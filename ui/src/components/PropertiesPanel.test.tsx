@@ -32,6 +32,7 @@ vi.mock("../context/PanelContext", () => ({
     openPanel: vi.fn(),
     closePanel: vi.fn(),
     setPanelVisible: mockSetPanelVisible,
+    dismissPanel: () => mockSetPanelVisible(false),
     togglePanelVisible: vi.fn(),
     panelMaximizeRequested: mockPanelState.panelMaximizeRequested,
     requestPanelMaximize: vi.fn(),

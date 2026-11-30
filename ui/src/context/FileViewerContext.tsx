@@ -11,6 +11,7 @@ export interface FileViewerUrlState {
   path: string;
   line: number | null;
   column: number | null;
+  section?: string | null;
   workspace: WorkspaceFileSelector;
   projectId: string | null;
   workspaceId: string | null;
@@ -36,6 +37,7 @@ export interface FileViewerContextValue {
   open(
     ref: Pick<ParsedWorkspaceFileRef, "path" | "line" | "column" | "projectId" | "workspaceId"> & {
       workspace?: WorkspaceFileSelector;
+      section?: string | null;
     },
     opts?: {
       fromBrowse?: boolean;
@@ -53,7 +55,7 @@ export interface FileViewerContextValue {
   ): void;
   /** From a file opened via browse, return to the browse list. */
   backToFiles(): void;
-  close(): void;
+  close(opts?: { replace?: boolean; restoreFocus?: boolean }): void;
 }
 
 const FileViewerContext = createContext<FileViewerContextValue | null>(null);
@@ -84,12 +86,15 @@ export function readFileViewerStateFromSearch(search: string): FileViewerUrlStat
   const hasExplicitTarget = Boolean(projectIdRaw && workspaceIdRaw);
   const line = lineRaw ? Number.parseInt(lineRaw, 10) : NaN;
   const column = columnRaw ? Number.parseInt(columnRaw, 10) : NaN;
+  const validLine = Number.isFinite(line) && line > 0 ? line : null;
+  const section = validLine === null ? params.get("section") : null;
   const workspace = (workspaceRaw === "execution" || workspaceRaw === "project")
     ? workspaceRaw
     : "auto";
   return {
     path,
-    line: Number.isFinite(line) && line > 0 ? line : null,
+    line: validLine,
+    ...(section ? { section } : {}),
     column: Number.isFinite(column) && column > 0 ? column : null,
     workspace,
     projectId: hasExplicitTarget ? projectIdRaw : null,
@@ -103,10 +108,13 @@ export function writeFileViewerStateToSearch(current: string, next: FileViewerUr
   params.delete("browse");
   params.delete("q");
   params.delete("folder");
+  if (!next?.section || next.line !== null) params.delete("section");
+  else params.set("section", next.section);
   if (!next) {
     params.delete("file");
     params.delete("line");
     params.delete("column");
+    params.delete("section");
     params.delete("workspace");
     params.delete("projectId");
     params.delete("workspaceId");
@@ -161,6 +169,7 @@ export function writeFolderViewerStateToSearch(
   params.delete("file");
   params.delete("line");
   params.delete("column");
+  params.delete("section");
   params.delete("workspace");
   params.delete("q");
   params.set("browse", "1");
@@ -198,33 +207,66 @@ export function writeBrowseStateToSearch(current: string, next: Partial<FileView
   return str ? `?${str}` : "";
 }
 
+interface FileViewerOrigin {
+  mobileOpen: boolean;
+  desktopVisible: boolean;
+  beforePlanOverride: boolean;
+  tabId: string | null;
+}
+
+interface FileViewerHistory {
+  pathname: string;
+  conversationKey: string;
+  origin?: FileViewerOrigin;
+  restoreFocus?: boolean;
+}
+
+export function readFileViewerHistory(state: unknown, pathname: string): FileViewerHistory | undefined {
+  if (!state || typeof state !== "object" || !("fileViewerHistory" in state)) return undefined;
+  const history = state.fileViewerHistory as FileViewerHistory | undefined;
+  return history?.pathname === pathname && typeof history.conversationKey === "string" ? history : undefined;
+}
+
 interface FileViewerProviderProps {
   issueId: string;
   children: ReactNode;
   enabled?: boolean;
+  captureOrigin?: (conversationKey: string) => FileViewerOrigin;
 }
 
-export function FileViewerProvider({ issueId, children, enabled = true }: FileViewerProviderProps) {
+export function FileViewerProvider({ issueId, children, enabled = true, captureOrigin }: FileViewerProviderProps) {
   if (!enabled) return <>{children}</>;
-  return <EnabledFileViewerProvider issueId={issueId}>{children}</EnabledFileViewerProvider>;
+  return <EnabledFileViewerProvider issueId={issueId} captureOrigin={captureOrigin}>{children}</EnabledFileViewerProvider>;
 }
 
-function EnabledFileViewerProvider({ issueId, children }: Omit<FileViewerProviderProps, "enabled">) {
+// The desktop task panel is a sibling of the issue outlet and shares its URL.
+export function useFileViewerNavigation(captureOrigin?: FileViewerProviderProps["captureOrigin"]) {
   const location = useLocation();
   const navigate = useNavigate();
   const state = useMemo(() => readFileViewerStateFromSearch(location.search), [location.search]);
   const browseState = useMemo(() => readBrowseStateFromSearch(location.search), [location.search]);
-  const availability = useWorkspaceFileAvailability(issueId);
+  const history = readFileViewerHistory(location.state, location.pathname);
 
   const navigateSearch = useCallback(
-    (nextSearch: string, opts?: Partial<NavigateOptions>) => {
+    (nextSearch: string, opts?: { replace?: boolean; restoreFocus?: boolean }) => {
       if (!shouldNavigateFileViewerSearch(nextSearch, location.search)) return;
+      // The file gets its own history entry and shares the conversation's scroll position.
+      const conversationKey = history?.conversationKey ?? location.key;
+      const opening = !state && !browseState && !opts?.replace;
+      const origin = opening ? captureOrigin?.(conversationKey) : history?.origin;
       navigate(
         { pathname: location.pathname, hash: location.hash, search: nextSearch },
-        { ...FILE_VIEWER_NAVIGATE_OPTIONS, ...opts, state: location.state },
+        {
+          ...FILE_VIEWER_NAVIGATE_OPTIONS,
+          replace: opts?.replace ?? false,
+          state: {
+            ...location.state,
+            fileViewerHistory: { pathname: location.pathname, conversationKey, origin, restoreFocus: opts?.restoreFocus },
+          },
+        },
       );
     },
-    [location.hash, location.pathname, location.state, navigate],
+    [browseState, captureOrigin, history, location, navigate, state],
   );
 
   const open = useCallback<FileViewerContextValue["open"]>(
@@ -233,6 +275,7 @@ function EnabledFileViewerProvider({ issueId, children }: Omit<FileViewerProvide
         path: ref.path,
         line: ref.line ?? null,
         column: ref.column ?? null,
+        section: ref.section,
         workspace: ref.workspace ?? "auto",
         projectId: ref.projectId ?? null,
         workspaceId: ref.workspaceId ?? null,
@@ -266,6 +309,7 @@ function EnabledFileViewerProvider({ issueId, children }: Omit<FileViewerProvide
       params.delete("file");
       params.delete("line");
       params.delete("column");
+      params.delete("section");
       params.delete("folder");
       params.set("browse", "1");
       if (typeof opts?.q === "string" && opts.q.length > 0) params.set("q", opts.q);
@@ -299,39 +343,40 @@ function EnabledFileViewerProvider({ issueId, children }: Omit<FileViewerProvide
     params.delete("file");
     params.delete("line");
     params.delete("column");
+    params.delete("section");
     params.delete("workspace");
     params.set("browse", "1");
     navigateSearch(params.toString() ? `?${params.toString()}` : "");
   }, [location.search, navigateSearch]);
 
-  const close = useCallback(() => {
+  const close = useCallback<FileViewerContextValue["close"]>((opts) => {
     const currentSearch = getCurrentFileViewerSearch(location.search);
-    const params = new URLSearchParams(writeFileViewerStateToSearch(currentSearch, null).replace(/^\?/, ""));
-    params.delete("browse");
-    params.delete("q");
-    params.delete("folder");
-    navigateSearch(params.toString() ? `?${params.toString()}` : "");
+    navigateSearch(writeFileViewerStateToSearch(currentSearch, null), {
+      replace: opts?.replace ?? true,
+      restoreFocus: opts?.restoreFocus ?? true,
+    });
   }, [location.search, navigateSearch]);
 
-  const value = useMemo<FileViewerContextValue>(
-    () => ({
-      issueId,
-      availability,
-      state,
-      browse: browseState !== null,
-      query: browseState?.q ?? null,
-      browseProjectId: browseState?.projectId ?? null,
-      browseWorkspaceId: browseState?.workspaceId ?? null,
-      folderPath: browseState?.folderPath ?? null,
-      open,
-      openBrowse,
-      updateBrowseState,
-      openFolder,
-      backToFiles,
-      close,
-    }),
-    [issueId, availability, state, browseState, open, openBrowse, updateBrowseState, openFolder, backToFiles, close],
-  );
+  return useMemo(() => ({
+    state,
+    browse: browseState !== null,
+    query: browseState?.q ?? null,
+    browseProjectId: browseState?.projectId ?? null,
+    browseWorkspaceId: browseState?.workspaceId ?? null,
+    folderPath: browseState?.folderPath ?? null,
+    open,
+    openBrowse,
+    updateBrowseState,
+    openFolder,
+    backToFiles,
+    close,
+  }), [state, browseState, open, openBrowse, updateBrowseState, openFolder, backToFiles, close]);
+}
+
+function EnabledFileViewerProvider({ issueId, children, captureOrigin }: Omit<FileViewerProviderProps, "enabled">) {
+  const viewer = useFileViewerNavigation(captureOrigin);
+  const availability = useWorkspaceFileAvailability(issueId);
+  const value = useMemo(() => ({ issueId, availability, ...viewer }), [issueId, availability, viewer]);
 
   return <FileViewerContext.Provider value={value}>{children}</FileViewerContext.Provider>;
 }

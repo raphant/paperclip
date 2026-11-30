@@ -1,3 +1,9 @@
+import type { FileResourceQuery } from "@/api/file-resources";
+
+function workspaceFileKey({ path, workspace, projectId, workspaceId }: FileResourceQuery) {
+  return { path, workspace, projectId, workspaceId };
+}
+
 export const queryKeys = {
   agentChats: {
     list: (companyId: string | null, userId?: string | null) =>
@@ -402,22 +408,12 @@ export const queryKeys = {
     ) => ["issues", "file-resources", issueId, "list", options] as const,
     fileResource: (
       issueId: string,
-      query: {
-        path: string;
-        workspace?: string;
-        projectId?: string | null;
-        workspaceId?: string | null;
-      },
-    ) => ["issues", "file-resources", issueId, "resolve", query] as const,
+      query: FileResourceQuery,
+    ) => ["issues", "file-resources", issueId, "resolve", workspaceFileKey(query)] as const,
     fileResourceContent: (
       issueId: string,
-      query: {
-        path: string;
-        workspace?: string;
-        projectId?: string | null;
-        workspaceId?: string | null;
-      },
-    ) => ["issues", "file-resources", issueId, "content", query] as const,
+      query: FileResourceQuery,
+    ) => ["issues", "file-resources", issueId, "content", workspaceFileKey(query)] as const,
     /**
      * Batched availability preflight. `refKeys` are the deduplicated,
      * lexicographically sorted reference keys in the request so identical

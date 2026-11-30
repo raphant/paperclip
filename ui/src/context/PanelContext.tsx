@@ -3,11 +3,19 @@ import type { SidePanelContentMode } from "@/components/side-panel";
 
 const STORAGE_KEY = "paperclip:panel-visible";
 
+interface PanelOptions {
+  contentMode?: SidePanelContentMode;
+  reveal?: boolean;
+  onDismiss?: () => void;
+}
+
 interface PanelContextValue {
   panelContent: ReactNode | null;
   panelContentMode: SidePanelContentMode;
   panelVisible: boolean;
-  openPanel: (content: ReactNode, options?: { contentMode?: SidePanelContentMode }) => void;
+  panelRevealed: boolean;
+  dismissPanel: () => void;
+  openPanel: (content: ReactNode, options?: PanelOptions) => void;
   closePanel: () => void;
   setPanelVisible: (visible: boolean) => void;
   togglePanelVisible: () => void;
@@ -43,7 +51,7 @@ function writePreference(visible: boolean) {
 
 export function PanelProvider({ children }: { children: ReactNode }) {
   const [panelContent, setPanelContent] = useState<ReactNode | null>(null);
-  const [panelContentMode, setPanelContentMode] = useState<SidePanelContentMode>("padded");
+  const [panelOptions, setPanelOptions] = useState<PanelOptions>();
   const [panelVisible, setPanelVisibleState] = useState(readPreference);
   const [panelMaximizeRequested, setPanelMaximizeRequested] = useState(false);
 
@@ -55,20 +63,25 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setPanelMaximizeRequested(false);
   }, []);
 
-  const openPanel = useCallback((content: ReactNode, options?: { contentMode?: SidePanelContentMode }) => {
+  const openPanel = useCallback((content: ReactNode, options?: PanelOptions) => {
     setPanelContent(content);
-    setPanelContentMode(options?.contentMode ?? "padded");
+    setPanelOptions(options);
   }, []);
 
   const closePanel = useCallback(() => {
     setPanelContent(null);
-    setPanelContentMode("padded");
+    setPanelOptions(undefined);
   }, []);
 
   const setPanelVisible = useCallback((visible: boolean) => {
     setPanelVisibleState(visible);
     writePreference(visible);
   }, []);
+
+  const dismissPanel = useCallback(() => {
+    if (panelOptions?.onDismiss) panelOptions.onDismiss();
+    else setPanelVisible(false);
+  }, [panelOptions, setPanelVisible]);
 
   const togglePanelVisible = useCallback(() => {
     setPanelVisibleState((prev) => {
@@ -82,7 +95,9 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     <PanelContext.Provider
       value={{
         panelContent,
-        panelContentMode,
+        panelContentMode: panelOptions?.contentMode ?? "padded",
+        panelRevealed: panelOptions?.reveal ?? false,
+        dismissPanel,
         panelVisible,
         openPanel,
         closePanel,

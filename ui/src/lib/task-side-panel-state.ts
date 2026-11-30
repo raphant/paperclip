@@ -50,6 +50,7 @@ export type TaskSidePanelTabPayload =
       workspaceId: string | null;
       line: number | null;
       column: number | null;
+      section?: string | null;
     };
 
 export interface StoredTaskSidePanelState {
@@ -114,6 +115,7 @@ function parsePayload(value: unknown): TaskSidePanelTabPayload | null {
     const workspaceId = nullableString(input.workspaceId);
     const line = positiveInteger(input.line);
     const column = positiveInteger(input.column);
+    const section = line === null ? nullableString(input.section) : undefined;
     if ([projectId, workspaceId, line, column].some((entry) => typeof entry === "undefined")) return null;
     return {
       kind,
@@ -123,6 +125,7 @@ function parsePayload(value: unknown): TaskSidePanelTabPayload | null {
       workspaceId: workspaceId!,
       line: line!,
       column: column!,
+      ...(section ? { section } : {}),
     };
   }
   return null;
@@ -256,6 +259,7 @@ export function taskPanelWorkspaceFileTab(input: {
   workspaceId?: string | null;
   line?: number | null;
   column?: number | null;
+  section?: string | null;
 }): SidePanelTabRecord<TaskSidePanelTabPayload> {
   const projectId = input.projectId ?? null;
   const workspaceId = input.workspaceId ?? null;
@@ -275,6 +279,7 @@ export function taskPanelWorkspaceFileTab(input: {
       workspaceId,
       line: input.line ?? null,
       column: input.column ?? null,
+      ...(input.line == null && input.section ? { section: input.section } : {}),
     },
   };
 }

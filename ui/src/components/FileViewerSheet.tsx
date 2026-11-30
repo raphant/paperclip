@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import GithubSlugger from "github-slugger";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -233,15 +234,26 @@ export function FileViewerMetadataRow({
 interface FileContentViewerProps {
   content: WorkspaceFileContent;
   highlightedLine: number | null;
+  section?: string | null;
   onLoaded?: (summary: string) => void;
 }
 
 type MarkdownPreviewMode = "raw" | "rendered";
 
-export function FileContentViewer({ content, highlightedLine, onLoaded }: FileContentViewerProps) {
+function scrollToPreviewTarget(viewport: HTMLElement, target: HTMLElement) {
+  const targetBounds = target.getBoundingClientRect();
+  const viewportBounds = viewport.getBoundingClientRect();
+  viewport.scrollTop += targetBounds.top - viewportBounds.top - viewport.clientTop
+    - (viewport.clientHeight - targetBounds.height) / 2;
+}
+
+export function FileContentViewer({ content, highlightedLine, section, onLoaded }: FileContentViewerProps) {
   const { resource } = content;
   const isMarkdown = resource.previewKind === "text" && content.content.encoding === "utf8" && isMarkdownResource(resource);
-  const [markdownMode, setMarkdownMode] = useState<MarkdownPreviewMode>("rendered");
+  const [markdownMode, setMarkdownMode] = useState<MarkdownPreviewMode>(
+    isMarkdown && !highlightedLine ? "rendered" : "raw",
+  );
+  const [missingSection, setMissingSection] = useState(false);
   const lines = useMemo(() => {
     if (resource.previewKind === "text") {
       return splitContentIntoLines(content.content.data);
@@ -251,10 +263,8 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
 
   const codeScrollRef = useRef<HTMLDivElement>(null);
   const highlightedLineRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setMarkdownMode(isMarkdown ? "rendered" : "raw");
-  }, [isMarkdown, resource.displayPath, resource.title, resource.contentType]);
+  const renderedScrollRef = useRef<HTMLDivElement>(null);
+  const sectionApplied = useRef(false);
 
   useEffect(() => {
     if (!lines) return;
@@ -263,9 +273,44 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
 
   useEffect(() => {
     if (markdownMode !== "raw") return;
-    if (!highlightedLine || !highlightedLineRef.current) return;
-    highlightedLineRef.current.scrollIntoView({ block: "center", behavior: "auto" });
+    const viewport = codeScrollRef.current;
+    const target = highlightedLineRef.current;
+    if (viewport && target) scrollToPreviewTarget(viewport, target);
   }, [highlightedLine, markdownMode]);
+
+  useEffect(() => {
+    const viewport = renderedScrollRef.current;
+    if (!viewport) return;
+
+    const slugger = new GithubSlugger();
+    let target: HTMLHeadingElement | undefined;
+    for (const heading of viewport.querySelectorAll<HTMLHeadingElement>("h1, h2, h3, h4, h5, h6")) {
+      const slug = slugger.slug(heading.textContent ?? "");
+      heading.dataset.sectionSlug = slug;
+      if (slug === section) target = heading;
+    }
+
+    // The preview is keyed by navigation. Refreshes and mode switches can
+    // replace the heading elements without requesting another jump.
+    if (!section || highlightedLine || sectionApplied.current) return;
+    if (!target) {
+      sectionApplied.current = true;
+      viewport.scrollTop = 0;
+      setMissingSection(true);
+      return;
+    }
+
+    // A history traversal can restore browser focus after the React commit.
+    // Place the reader at the heading after that restoration finishes.
+    const heading = target;
+    const frame = requestAnimationFrame(() => {
+      sectionApplied.current = true;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      scrollToPreviewTarget(viewport, heading);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [content.content.data, highlightedLine, markdownMode, section]);
 
   if (resource.previewKind === "image") {
     const dataUrl = content.content.encoding === "base64"
@@ -379,6 +424,11 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {section && !highlightedLine ? (
+        <div className={missingSection ? "border-b px-3 py-2 text-sm text-muted-foreground" : "sr-only"} role="status">
+          {missingSection ? `Section "${section}" was not found.` : null}
+        </div>
+      ) : null}
       <div className="absolute right-3 top-3 z-20">
         <div
           role="group"
@@ -421,6 +471,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
         rawSourceView
       ) : (
         <div
+          ref={renderedScrollRef}
           role="region"
           aria-label={`${resource.title} rendered Markdown`}
           tabIndex={0}
@@ -882,11 +933,12 @@ export function FileViewerSheet({
               />
               <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                 <FileViewerBody
+                  issueId={issueId}
+                  state={state}
                   resolveQuery={resolveQuery}
                   contentQuery={contentQuery}
                   elapsedMs={elapsedMs}
                   canPreview={canPreview}
-                  highlightedLine={state.line ?? null}
                   onRetry={handleRetry}
                   onSetAnnouncement={setAnnouncement}
                   onFallbackToProject={
@@ -896,6 +948,7 @@ export function FileViewerSheet({
                             path: state.path,
                             line: state.line,
                             column: state.column,
+                            section: state.section,
                             workspace: "project",
                             projectId: null,
                             workspaceId: null,
@@ -926,22 +979,24 @@ export function FileViewerSheet({
 }
 
 interface FileViewerBodyProps {
+  issueId: string;
+  state: FileViewerUrlState;
   resolveQuery: UseQueryResult<ResolvedWorkspaceResource, unknown>;
   contentQuery: UseQueryResult<WorkspaceFileContent, unknown>;
   elapsedMs: number;
   canPreview: boolean;
-  highlightedLine: number | null;
   onRetry: () => void;
   onSetAnnouncement: (message: string) => void;
   onFallbackToProject: null | (() => void);
 }
 
 export function FileViewerBody({
+  issueId,
+  state,
   resolveQuery,
   contentQuery,
   elapsedMs,
   canPreview,
-  highlightedLine,
   onRetry,
   onSetAnnouncement,
   onFallbackToProject,
@@ -1038,10 +1093,13 @@ export function FileViewerBody({
 
   if (!contentQuery.data) return null;
 
+  const section = state.line ? null : state.section ?? null;
   return (
     <FileContentViewer
+      key={JSON.stringify([issueId, state.workspace, state.projectId, state.workspaceId, state.path, state.line, state.column, section])}
       content={contentQuery.data}
-      highlightedLine={highlightedLine}
+      highlightedLine={state.line}
+      section={section}
       onLoaded={onSetAnnouncement}
     />
   );

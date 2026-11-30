@@ -23,6 +23,7 @@ export function linkWorkspaceFileInlineCode(markdown: string, _currentPathname: 
 
 export function WorkspaceFileMarkdownBody({
   children,
+  linkWorkspaceFileDestinations = false,
   ...props
 }: MarkdownBodyProps) {
   const viewer = useFileViewer();
@@ -32,14 +33,11 @@ export function WorkspaceFileMarkdownBody({
   // the markdown and promote the references that came back openable.
   const resolveWorkspaceFileRef = useMemo<WorkspaceFileRefResolver | undefined>(() => {
     if (!availability) return undefined;
-    return (ref) => {
-      const result = availability.check(workspaceFileAvailabilityRef(ref));
-      return result.state === "openable" ? result.target : null;
-    };
+    return (ref) => availability.check(workspaceFileAvailabilityRef(ref));
   }, [availability]);
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!viewer) return;
+    if (!viewer || event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = (event.target as HTMLElement | null)?.closest("a");
     if (!anchor) return;
@@ -54,8 +52,14 @@ export function WorkspaceFileMarkdownBody({
   };
 
   return (
-    <div onClick={handleClick}>
-      <MarkdownBody {...props} resolveWorkspaceFileRef={resolveWorkspaceFileRef}>{children}</MarkdownBody>
+    <div className="min-w-0" onClick={handleClick}>
+      <MarkdownBody
+        {...props}
+        resolveWorkspaceFileRef={resolveWorkspaceFileRef}
+        linkWorkspaceFileDestinations={linkWorkspaceFileDestinations && Boolean(viewer?.issueId)}
+      >
+        {children}
+      </MarkdownBody>
     </div>
   );
 }

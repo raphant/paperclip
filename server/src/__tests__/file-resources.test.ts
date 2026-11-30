@@ -297,6 +297,33 @@ describeEmbeddedPostgres("workspace file resources", () => {
     expect(resolved.capabilities.preview).toBe(true);
   });
 
+  it("reopens an execution file link in the issue’s replacement workspace", async () => {
+    const { root, projectRoot, executionRoot } = await makeWorkspace();
+    const graph = await seedGraph(db, { projectRoot, executionRoot });
+    const link = { path: "test-plan.md", workspace: "execution" } as const;
+    const files = workspaceFileResourceService(db);
+    await fs.writeFile(path.join(executionRoot, link.path), "Before replacement");
+    expect((await files.readContent(graph.issueId, link)).content.data).toBe("Before replacement");
+
+    const replacementRoot = path.join(root, "replacement");
+    await fs.mkdir(replacementRoot);
+    await fs.writeFile(path.join(replacementRoot, link.path), "After replacement");
+    await db.update(executionWorkspaces).set({ status: "closed", closedAt: new Date() })
+      .where(eq(executionWorkspaces.sourceIssueId, graph.issueId));
+    const [replacement] = await db.insert(executionWorkspaces).values({
+      companyId: graph.companyId,
+      projectId: graph.projectId,
+      sourceIssueId: graph.issueId,
+      mode: "isolated_workspace",
+      strategyType: "git_worktree",
+      name: "Replacement workspace",
+      cwd: replacementRoot,
+    }).returning({ id: executionWorkspaces.id });
+    await db.update(issues).set({ executionWorkspaceId: replacement.id }).where(eq(issues.id, graph.issueId));
+
+    expect((await files.readContent(graph.issueId, link)).content.data).toBe("After replacement");
+  });
+
   it("auto-discovers unhinted same-company project files when issue workspaces miss", async () => {
     const { projectRoot, targetProjectRoot, executionRoot } = await makeWorkspace();
     const graph = await seedGraph(db, { projectRoot, targetProjectRoot, executionRoot });

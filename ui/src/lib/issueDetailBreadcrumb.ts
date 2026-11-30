@@ -247,6 +247,14 @@ export function hasLegacyIssueDetailQuery(search?: string): boolean {
   return params.has(ISSUE_DETAIL_SOURCE_QUERY_PARAM) || params.has(ISSUE_DETAIL_BREADCRUMB_HREF_QUERY_PARAM);
 }
 
+export function stripLegacyIssueDetailQuery(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete(ISSUE_DETAIL_SOURCE_QUERY_PARAM);
+  params.delete(ISSUE_DETAIL_BREADCRUMB_HREF_QUERY_PARAM);
+  const remaining = params.toString();
+  return remaining ? `?${remaining}` : "";
+}
+
 export function readIssueDetailLocationState(
   issuePathId: string | null | undefined,
   state: unknown,

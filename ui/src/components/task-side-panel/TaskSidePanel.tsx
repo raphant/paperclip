@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type UIEventHandler,
 } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -42,23 +43,13 @@ import {
   type SidePanelTabRecord,
 } from "@/components/side-panel";
 import { Button } from "@/components/ui/button";
-import {
-  FILE_VIEWER_NAVIGATE_OPTIONS,
-  getCurrentFileViewerSearch,
-  readBrowseStateFromSearch,
-  readFileViewerStateFromSearch,
-  shouldNavigateFileViewerSearch,
-  writeBrowseStateToSearch,
-  writeFileViewerStateToSearch,
-  type FileViewerBrowseState,
-  type FileViewerUrlState,
-} from "@/context/FileViewerContext";
+import { readFileViewerHistory, useFileViewerNavigation } from "@/context/FileViewerContext";
 import { useIssueDocuments } from "@/hooks/useIssueDocuments";
 import type { IssueExternalObjectGroup } from "@/hooks/useIssueExternalObjects";
 import { useIssuePlanDocument } from "@/hooks/useIssuePlanDocument";
 import { documentDisplayTitle } from "@/lib/issue-artifacts";
 import { queryKeys } from "@/lib/queryKeys";
-import { useLocation, useNavigate } from "@/lib/router";
+import { useLocation } from "@/lib/router";
 import {
   readTaskSidePanelState,
   taskPanelArtifactsTab,
@@ -97,6 +88,8 @@ export interface TaskSidePanelProps {
   artifactsOpenRequestId?: number;
   onArtifactsOpened?: (requestId: number) => void;
   onRequestClose?: () => void;
+  onLeaveFileForTab?: () => void;
+  captureFileViewerOrigin?: Parameters<typeof useFileViewerNavigation>[0];
   streamlinedTabs?: boolean;
   showSubtasksTab?: boolean;
   /** Optional related-work projection; the host still owns tab layout and state. */
@@ -133,84 +126,8 @@ function selectorForWorkspaceKind(kind: "execution_workspace" | "project_workspa
   return kind === "execution_workspace" ? "execution" as const : "project" as const;
 }
 
-/**
- * The desktop panel is rendered beside the route outlet, so task file routing
- * deliberately lives in this adapter instead of depending on provider ancestry.
- */
-function useTaskSidePanelFileRouting() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const state = useMemo(() => readFileViewerStateFromSearch(location.search), [location.search]);
-  const browseState = useMemo(() => readBrowseStateFromSearch(location.search), [location.search]);
-  const navigateSearch = useCallback((nextSearch: string, replace = false) => {
-    if (!shouldNavigateFileViewerSearch(nextSearch, location.search)) return;
-    navigate(
-      { pathname: location.pathname, hash: location.hash, search: nextSearch },
-      { ...FILE_VIEWER_NAVIGATE_OPTIONS, replace, state: location.state },
-    );
-  }, [location.hash, location.pathname, location.search, location.state, navigate]);
-
-  const open = useCallback((ref: FileViewerUrlState, options?: {
-    fromBrowse?: boolean;
-    browseState?: Partial<FileViewerBrowseState>;
-  }) => {
-    let nextSearch = writeFileViewerStateToSearch(location.search, ref);
-    if (options?.fromBrowse) {
-      const params = new URLSearchParams(nextSearch);
-      const previous = new URLSearchParams(location.search);
-      params.set("browse", "1");
-      const query = Object.prototype.hasOwnProperty.call(options.browseState ?? {}, "q")
-        ? options.browseState?.q
-        : previous.get("q");
-      const folder = Object.prototype.hasOwnProperty.call(options.browseState ?? {}, "folderPath")
-        ? options.browseState?.folderPath
-        : previous.get("folder");
-      if (query) params.set("q", query);
-      else params.delete("q");
-      if (folder) params.set("folder", folder);
-      else params.delete("folder");
-      nextSearch = params.toString() ? `?${params.toString()}` : "";
-    }
-    navigateSearch(nextSearch);
-  }, [location.search, navigateSearch]);
-
-  const openBrowse = useCallback((options?: { q?: string }) => {
-    const params = new URLSearchParams(location.search);
-    params.delete("file");
-    params.delete("line");
-    params.delete("column");
-    params.delete("folder");
-    params.set("browse", "1");
-    if (options?.q) params.set("q", options.q);
-    else params.delete("q");
-    navigateSearch(params.toString() ? `?${params.toString()}` : "");
-  }, [location.search, navigateSearch]);
-
-  const updateBrowseState = useCallback((next: Partial<FileViewerBrowseState>) => {
-    navigateSearch(writeBrowseStateToSearch(location.search, next), true);
-  }, [location.search, navigateSearch]);
-
-  const close = useCallback(() => {
-    const currentSearch = getCurrentFileViewerSearch(location.search);
-    const params = new URLSearchParams(writeFileViewerStateToSearch(currentSearch, null).replace(/^\?/, ""));
-    params.delete("browse");
-    params.delete("q");
-    params.delete("folder");
-    navigateSearch(params.toString() ? `?${params.toString()}` : "");
-  }, [location.search, navigateSearch]);
-
-  return {
-    state,
-    browse: browseState !== null,
-    query: browseState?.q ?? null,
-    folderPath: browseState?.folderPath ?? null,
-    browseProjectId: browseState?.projectId ?? null,
-    browseWorkspaceId: browseState?.workspaceId ?? null,
-    open,
-    openBrowse,
-    updateBrowseState,
-    close,
-  };
+function isFileTab(tab: SidePanelTabRecord<TaskSidePanelTabPayload> | undefined) {
+  return tab?.payload.kind === "workspace-file" || tab?.payload.kind === "files-browser";
 }
 
 export function TaskSidePanel({
@@ -233,6 +150,8 @@ export function TaskSidePanel({
   artifactsOpenRequestId,
   onArtifactsOpened,
   onRequestClose,
+  onLeaveFileForTab,
+  captureFileViewerOrigin,
   streamlinedTabs = false,
   showSubtasksTab = false,
   tasksTab,
@@ -241,7 +160,9 @@ export function TaskSidePanel({
   onSkillOpened,
 }: TaskSidePanelProps) {
   const handleScroll = useScrollbarWhileScrolling();
-  const viewer = useTaskSidePanelFileRouting();
+  const viewer = useFileViewerNavigation(captureFileViewerOrigin);
+  const location = useLocation();
+  const history = readFileViewerHistory(location.state, location.pathname);
   const { data: documentsData } = useIssueDocuments(issue.id);
   const documents = documentsData ?? EMPTY_ISSUE_DOCUMENTS;
   const { data: planDocument } = useIssuePlanDocument(issue.id);
@@ -271,7 +192,8 @@ export function TaskSidePanel({
     } else if (!subtasksDismissedRef.current) {
       tabs = insertSubtasksAfterProperties(tabs);
     }
-    const requestedActive = restored?.activeTabId ?? "properties";
+    const originTab = viewer.state || viewer.browse ? history?.origin?.tabId : undefined;
+    const requestedActive = originTab ?? restored?.activeTabId ?? "properties";
     return {
       tabs,
       activeTabId: tabs.some((tab) => tab.id === requestedActive)
@@ -290,7 +212,26 @@ export function TaskSidePanel({
     });
   }, [accountScope, issue.companyId, issue.id, launcherOpen]);
   const controller = useSidePanelTabs<TaskSidePanelTabPayload>({ initialState, onStateChange: persist });
-  const activeTab = controller.tabs.find((tab) => tab.id === controller.activeTabId) ?? null;
+  const routeTab = useMemo(() => {
+    if (!fileTabsEnabled) return null;
+    if (viewer.state) return taskPanelWorkspaceFileTab(viewer.state);
+    if (!viewer.browse) return null;
+    return {
+      ...taskPanelFilesTab(),
+      payload: {
+        kind: "files-browser" as const,
+        query: viewer.query,
+        folderPath: viewer.folderPath,
+        projectId: viewer.browseProjectId,
+        workspaceId: viewer.browseWorkspaceId,
+      },
+    };
+  }, [fileTabsEnabled, viewer.state, viewer.browse, viewer.query, viewer.folderPath, viewer.browseProjectId, viewer.browseWorkspaceId]);
+  const selectedTab = controller.tabs.find((tab) => tab.id === controller.activeTabId);
+  const activeTab = routeTab ?? (isFileTab(selectedTab)
+    ? controller.tabs.find((tab) => !isFileTab(tab))
+    : selectedTab) ?? null;
+  const activeTabId = activeTab?.id ?? null;
   const subtasksAvailable = showSubtasksTab && (taskCount > 0 || tasksTab?.hasError === true);
   const hasSubtasksTab = controller.tabs.some((tab) => tab.id === "subtasks");
 
@@ -343,10 +284,10 @@ export function TaskSidePanel({
   // Surface a newly materialized plan exactly once until the user takes manual
   // control of the tab set. Persisted empty/custom states therefore stay put.
   useEffect(() => {
-    if (!planDocument || autoPlanHandledRef.current || userInteractedRef.current) return;
+    if (routeTab || !planDocument || autoPlanHandledRef.current || userInteractedRef.current) return;
     autoPlanHandledRef.current = true;
     controller.openTab(taskPanelDocumentTab("plan", documentDisplayTitle(planDocument)));
-  }, [controller.openTab, planDocument]);
+  }, [controller.openTab, planDocument, routeTab]);
 
   useEffect(() => {
     if (!documentDeepLink || handledDocumentRequestRef.current === documentDeepLink.requestId) return;
@@ -361,34 +302,14 @@ export function TaskSidePanel({
     controller.openTab(taskPanelDocumentTab(documentDeepLink.documentKey, label));
   }, [controller.openTab, documentDeepLink, documents, planDocument]);
 
-  // Existing URL-backed workspace links remain the external integration API.
+  // Keep the previous tab selected in storage. The URL selects the file
+  // while it is open, including when Back changes the section of the same tab.
   useEffect(() => {
-    if (!fileTabsEnabled) return;
-    if (viewer.state) {
-      controller.openTab(taskPanelWorkspaceFileTab(viewer.state));
-    } else if (viewer.browse) {
-      controller.openTab(taskPanelFilesTab());
-      controller.updateTab("files", {
-        payload: {
-          kind: "files-browser",
-          query: viewer.query,
-          folderPath: viewer.folderPath,
-          projectId: viewer.browseProjectId,
-          workspaceId: viewer.browseWorkspaceId,
-        },
-      });
-    }
-  }, [
-    controller.openTab,
-    controller.updateTab,
-    fileTabsEnabled,
-    viewer.browse,
-    viewer.browseProjectId,
-    viewer.browseWorkspaceId,
-    viewer.folderPath,
-    viewer.query,
-    viewer.state,
-  ]);
+    if (!routeTab) return;
+    if (history?.origin) userInteractedRef.current = true;
+    controller.openTab(routeTab, false);
+    controller.updateTab(routeTab.id, { payload: routeTab.payload });
+  }, [controller.openTab, controller.updateTab, history?.origin, routeTab]);
 
   useEffect(() => {
     if (artifactsOpenRequestId === undefined || handledArtifactsRequestRef.current === artifactsOpenRequestId) return;
@@ -417,30 +338,41 @@ export function TaskSidePanel({
   }
 
   function captureScroll() {
-    if (controller.activeTabId && bodyRef.current) {
-      scrollPositionsRef.current.set(controller.activeTabId, bodyRef.current.scrollTop);
+    if (activeTabId && bodyRef.current) {
+      scrollPositionsRef.current.set(activeTabId, bodyRef.current.scrollTop);
     }
+  }
+
+  const onPanelScroll: UIEventHandler<HTMLDivElement> = (event) => {
+    captureScroll();
+    handleScroll(event);
+  };
+
+  function leaveFileForTab() {
+    if (!routeTab) return;
+    onLeaveFileForTab?.();
+    viewer.close({ replace: false, restoreFocus: false });
   }
 
   function selectTab(tabId: string) {
     captureScroll();
     markInteracted();
-    controller.selectTab(tabId);
     const tab = controller.tabs.find((candidate) => candidate.id === tabId);
     if (!tab) return;
     if (tab.payload.kind === "workspace-file") {
       viewer.open(tab.payload);
     } else if (tab.payload.kind === "files-browser") {
       viewer.openBrowse({ q: tab.payload.query ?? undefined });
-    } else if (viewer.state || viewer.browse) {
-      viewer.close();
+    } else {
+      controller.selectTab(tabId);
+      leaveFileForTab();
     }
   }
 
   useEffect(() => {
-    const top = controller.activeTabId ? scrollPositionsRef.current.get(controller.activeTabId) ?? 0 : 0;
+    const top = activeTabId ? scrollPositionsRef.current.get(activeTabId) ?? 0 : 0;
     window.requestAnimationFrame(() => bodyRef.current?.scrollTo({ top, behavior: "auto" }));
-  }, [controller.activeTabId]);
+  }, [activeTabId]);
 
   useEffect(() => {
     if (activeTab) return;
@@ -454,7 +386,7 @@ export function TaskSidePanel({
     if (tabId === "subtasks") subtasksDismissedRef.current = true;
     const tab = controller.tabs.find((candidate) => candidate.id === tabId);
     controller.closeTab(tabId);
-    if (tabId === controller.activeTabId && (tab?.payload.kind === "workspace-file" || tab?.payload.kind === "files-browser")) {
+    if (tabId === activeTabId && isFileTab(tab)) {
       viewer.close();
     }
   }
@@ -462,6 +394,7 @@ export function TaskSidePanel({
   function openDocument(document: Pick<IssueDocument, "key" | "title">) {
     markInteracted();
     controller.openTab(taskPanelDocumentTab(document.key, documentDisplayTitle(document)));
+    leaveFileForTab();
   }
 
   function openWorkspaceFile(ref: {
@@ -469,13 +402,12 @@ export function TaskSidePanel({
     workspace: "auto" | "execution" | "project";
     line?: number | null;
     column?: number | null;
+    section?: string | null;
     projectId?: string | null;
     workspaceId?: string | null;
   }) {
     markInteracted();
-    const tab = taskPanelWorkspaceFileTab(ref);
-    controller.openTab(tab);
-    viewer?.open({
+    viewer.open({
       ...ref,
       projectId: ref.projectId ?? null,
       workspaceId: ref.workspaceId ?? null,
@@ -555,6 +487,9 @@ export function TaskSidePanel({
 
   function selectLauncherItem(item: SidePanelLauncherItem) {
     markInteracted();
+    if (item.id !== "files" && !item.id.startsWith("recent-file:")) {
+      leaveFileForTab();
+    }
     if (item.id === "properties") controller.openTab(taskPanelPropertiesTab());
     else if (item.id === "subtasks") {
       subtasksDismissedRef.current = false;
@@ -565,7 +500,6 @@ export function TaskSidePanel({
     }
     else if (item.id === "artifacts") controller.openTab(taskPanelArtifactsTab());
     else if (item.id === "files") {
-      controller.openTab(taskPanelFilesTab());
       viewer.openBrowse();
     } else if (item.id.startsWith("document:")) {
       const key = item.id.slice("document:".length);
@@ -613,7 +547,7 @@ export function TaskSidePanel({
   const tabStrip = (
     <SidePanelTabs
       tabs={visualTabs}
-      activeTabId={controller.activeTabId}
+      activeTabId={activeTabId}
       onActiveTabChange={selectTab}
       onCloseTab={closeTab}
       onReorderTabs={(ordered) => {
@@ -722,7 +656,7 @@ export function TaskSidePanel({
       <div
         ref={bodyRef}
         data-side-panel-content-viewport="true"
-        onScroll={handleScroll}
+        onScroll={onPanelScroll}
         role={activeTab ? "tabpanel" : undefined}
         id={activeTab ? `side-panel-content-${activeTab.id}` : undefined}
         aria-labelledby={activeTab ? `side-panel-tab-${activeTab.id}` : undefined}

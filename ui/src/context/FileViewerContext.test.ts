@@ -65,6 +65,14 @@ describe("readFileViewerStateFromSearch", () => {
     });
   });
 
+  it("decodes a section once and gives a valid line precedence", () => {
+    expect(readFileViewerStateFromSearch("?file=plan.md&section=p1%2520results")?.section)
+      .toBe("p1%20results");
+    expect(readFileViewerStateFromSearch("?file=plan.md&section=p1&line=42"))
+      .toEqual(expect.objectContaining({ line: 42 }));
+    expect(readFileViewerStateFromSearch("?file=plan.md&section=p1&line=42")?.section).toBeUndefined();
+  });
+
   it("defaults to auto workspace when param missing", () => {
     const state = readFileViewerStateFromSearch("?file=ui/src/a.ts");
     expect(state?.workspace).toBe("auto");
@@ -148,6 +156,15 @@ describe("writeFileViewerStateToSearch", () => {
     expect(params.get("projectId")).toBeNull();
     expect(params.get("workspaceId")).toBeNull();
     expect(params.get("keep")).toBe("yes");
+  });
+
+  it("clears a section when the next file or folder has no heading", () => {
+    const original = "?tab=thread&file=plan.md&section=p1";
+    const next = readFileViewerStateFromSearch("?file=notes.md");
+    expect(new URLSearchParams(writeFileViewerStateToSearch(original, next)).get("section")).toBeNull();
+    expect(writeFileViewerStateToSearch(original, null)).toBe("?tab=thread");
+    const folder = writeFolderViewerStateToSearch(original, { path: "tickets", projectId: null, workspaceId: null });
+    expect(new URLSearchParams(folder).get("section")).toBeNull();
   });
 
   it("clears browse-origin viewer params when closing a selected file", () => {

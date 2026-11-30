@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStreamlinedTaskChatPresentation } from "./presentation-mode";
+import { WorkspaceFileMarkdownBody } from "@/components/WorkspaceFileMarkdownBody";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,13 +49,16 @@ const TONE_ICON_CLASS: Record<SystemNoticeTone, string> = {
  */
 export function TaskChatSystemNotice({
   item,
+  savedComment = false,
   onTryAgainNoLiveExecutionPath,
   tryAgainNoLiveExecutionPathPending = false,
 }: {
   item: TaskChatMessageItem;
+  savedComment?: boolean;
   onTryAgainNoLiveExecutionPath?: () => Promise<void> | void;
   tryAgainNoLiveExecutionPathPending?: boolean;
 }) {
+  const Body = savedComment ? WorkspaceFileMarkdownBody : MarkdownBody;
   const recoverySnapshot = useDispositionRecoverySnapshot(item.metadata);
   const streamlined = useStreamlinedTaskChatPresentation();
   const [open, setOpen] = useState(Boolean(item.presentation?.detailsDefaultOpen));
@@ -138,9 +142,9 @@ export function TaskChatSystemNotice({
         >
           {showBody ? (
             <div className="px-3 py-2.5 text-foreground/90">
-              <MarkdownBody softBreaks linkIssueReferences>
+              <Body softBreaks linkIssueReferences linkWorkspaceFileDestinations={savedComment}>
                 {item.text}
-              </MarkdownBody>
+              </Body>
             </div>
           ) : null}
           {sections.length > 0 ? (

@@ -39,17 +39,21 @@ const mockSidebarState = vi.hoisted(() => ({
   peeking: false,
 }));
 let currentPathname = "/PAP/dashboard";
+let currentLocationKey = "dashboard-entry";
+let currentLocationState: unknown = null;
+let currentNavigationType: "PUSH" | "POP" = "PUSH";
 
 vi.mock("@/lib/router", () => ({
   Outlet: () => <div>Outlet content</div>,
   useLocation: () => ({
     pathname: currentPathname,
+    key: currentLocationKey,
     search: "",
     hash: "",
-    state: null,
+    state: currentLocationState,
   }),
   useNavigate: () => mockNavigate,
-  useNavigationType: () => "PUSH",
+  useNavigationType: () => currentNavigationType,
   useParams: () => {
     const [firstSegment, secondSegment, entityId] = currentPathname
       .split("/")
@@ -302,6 +306,9 @@ describe("Layout", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     currentPathname = "/PAP/dashboard";
+    currentLocationKey = "dashboard-entry";
+    currentLocationState = null;
+    currentNavigationType = "PUSH";
     mockCompanyState.companies = [
       { id: "company-1", issuePrefix: "PAP", name: "Paperclip" },
     ];
@@ -1344,6 +1351,31 @@ describe("Layout", () => {
     const rootEl = container.firstElementChild as HTMLElement;
     return { root, rootEl };
   }
+
+  it("keeps the issue scroll position across file history entries", async () => {
+    currentPathname = "/PAP/issues/PAP-1";
+    currentLocationKey = "issue-entry";
+    const root = createRoot(container);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const render = () => act(async () => {
+      root.render(<QueryClientProvider client={queryClient}><Layout /></QueryClientProvider>);
+    });
+
+    await render();
+    const main = container.querySelector<HTMLElement>("#main-content")!;
+    main.scrollTop = 240;
+    currentLocationKey = "file-entry";
+    currentLocationState = { fileViewerHistory: { pathname: currentPathname, conversationKey: "issue-entry" } };
+    await render();
+    expect(main.scrollTop).toBe(240);
+
+    currentLocationKey = "issue-entry";
+    currentLocationState = null;
+    currentNavigationType = "POP";
+    await render();
+    expect(main.scrollTop).toBe(240);
+    await act(async () => root.unmount());
+  });
 
   it("clips horizontal overflow on the mobile layout root so the viewport can't scroll sideways", async () => {
     mockSidebarState.isMobile = true;

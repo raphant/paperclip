@@ -91,14 +91,15 @@ interface MarkdownBodyProps {
   /** Called when a user clicks an inline image */
   onImageClick?: (src: string) => void;
   /**
-   * Resolver that decides which inline-code workspace file paths may be linked
-   * to the issue file viewer. Omitting it (or returning null) leaves every
-   * path-shaped code span as ordinary inline code — the fail-closed default.
+   * Availability lookup for workspace file references. Omitting it leaves
+   * path-shaped code spans and destinations as ordinary Markdown.
    *
    * Its identity must change when previously-pending references become
    * openable, so the markdown re-parses with the new answers.
    */
   resolveWorkspaceFileRef?: WorkspaceFileRefResolver;
+  /** Recognize relative file destinations in saved issue comments. */
+  linkWorkspaceFileDestinations?: boolean;
 }
 
 let mermaidLoaderPromise: Promise<typeof import("mermaid").default> | null = null;
@@ -720,6 +721,7 @@ function MarkdownBodyImpl({
   resolveImageSrc,
   onImageClick,
   resolveWorkspaceFileRef,
+  linkWorkspaceFileDestinations = false,
 }: MarkdownBodyProps) {
   const { theme } = useTheme();
   // Read company prefixes non-throwingly: MarkdownBody renders in surfaces that
@@ -754,7 +756,7 @@ function MarkdownBodyImpl({
       plugins.push(createRemarkWikiLinks({ wikiLinkRoot, resolveWikiLinkHref }));
     }
     if (resolveWorkspaceFileRef) {
-      plugins.push(createRemarkWorkspaceFileRefs(resolveWorkspaceFileRef));
+      plugins.push(createRemarkWorkspaceFileRefs(resolveWorkspaceFileRef, linkWorkspaceFileDestinations));
     }
     if (linkIssueReferences) {
       plugins.push([remarkLinkIssueReferences, { knownPrefixes }]);
@@ -766,7 +768,7 @@ function MarkdownBodyImpl({
       plugins.push(remarkSoftBreaks);
     }
     return plugins;
-  }, [enableWikiLinks, wikiLinkRoot, resolveWikiLinkHref, resolveWorkspaceFileRef, linkIssueReferences, linkCaseReferences, knownPrefixes, softBreaks]);
+  }, [enableWikiLinks, wikiLinkRoot, resolveWikiLinkHref, resolveWorkspaceFileRef, linkWorkspaceFileDestinations, linkIssueReferences, linkCaseReferences, knownPrefixes, softBreaks]);
   const components = useMemo<Components>(() => {
     const map: Components = {
     p: ({ node: _node, style: paragraphStyle, children: paragraphChildren, ...paragraphProps }) => (
@@ -814,18 +816,32 @@ function MarkdownBodyImpl({
       </code>
     ),
     a: ({ node: _node, href, style: linkStyle, children: linkChildren, ...anchorProps }) => {
+      const dataProps = anchorProps as Record<string, unknown>;
+      const destinationState = dataProps["data-workspace-file-destination"];
+      if (destinationState === "pending" || destinationState === "unavailable") {
+        return (
+          <span title={destinationState === "unavailable" ? "Workspace file unavailable" : anchorProps.title}>
+            {linkChildren}
+            {destinationState === "unavailable" ? <span className="sr-only"> (workspace file unavailable)</span> : null}
+          </span>
+        );
+      }
+
       const workspaceFileRef = parseWorkspaceFileHref(href);
       if (workspaceFileRef) {
+        const authored = destinationState === "openable";
         return (
           <WorkspaceFileLink
             workspaceFileRef={workspaceFileRef}
             label={linkChildren}
+            authored={authored}
+            title={authored ? anchorProps.title : undefined}
+            style={authored ? mergeWrapStyle(linkStyle as React.CSSProperties | undefined) : undefined}
             className={typeof anchorProps.className === "string" ? anchorProps.className : undefined}
           />
         );
       }
 
-      const dataProps = anchorProps as Record<string, unknown>;
       const isWikiLink = dataProps["data-paperclip-wiki-link"] === "true";
       if (isWikiLink && href && !/^[a-z][a-z\d+.-]*:/i.test(href) && !href.startsWith("//")) {
         return (

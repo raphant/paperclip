@@ -1,6 +1,8 @@
 import { TaskChatPausedTakeover, type TaskComposerPause } from "../components/task-chat/TaskChatPausedTakeover";
 // @vitest-environment jsdom
 
+import { WorkspaceFileLink } from "../components/WorkspaceFileLink";
+
 import { DispositionRecoveryNotice, type DispositionRecoverySnapshot } from "../components/DispositionRecoveryNotice";
 import { RichWorkProductCard } from "../components/task-chat/RichWorkProductCard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -121,10 +123,12 @@ const mockInstanceSettingsApi = vi.hoisted(() => ({
 const mockNavigate = vi.hoisted(() => vi.fn());
 const mockLocation = vi.hoisted(() => ({
   pathname: "/issues/PAP-1",
+  key: "issue-view",
   search: "",
   hash: "",
   state: null as unknown,
 }));
+const fileLinkFixture = vi.hoisted(() => ({ enabled: false }));
 const mockOpenPanel = vi.hoisted(() => vi.fn());
 const mockClosePanel = vi.hoisted(() => vi.fn());
 const mockSetPanelVisible = vi.hoisted(() => vi.fn());
@@ -417,6 +421,13 @@ vi.mock("../components/TaskChatThread", () => ({
       <div data-testid="task-chat-thread">
         {props.threadHeader}
         Task chat thread
+        {fileLinkFixture.enabled && (
+          <WorkspaceFileLink
+            authored
+            label="P1 results and evidence"
+            workspaceFileRef={{ path: "tickets/test-plan.md", line: null, column: null, section: "p1", workspace: "execution", raw: "tickets/test-plan.md#p1" }}
+          />
+        )}
         {props.comments?.map((comment, index) => comment.metadata?.recovery ? <DispositionRecoveryNotice key={index} snapshot={comment.metadata.recovery} /> : null)}
         {props.workProducts?.map((workProduct) => (
           <RichWorkProductCard
@@ -1404,6 +1415,7 @@ describe("IssueDetail", () => {
     mockOpenNewProject.mockClear();
     mockOpenNewGoal.mockClear();
     mockPushToast.mockClear();
+    fileLinkFixture.enabled = false;
     mockLocation.pathname = "/issues/PAP-1";
     mockLocation.search = "";
     mockLocation.hash = "";
@@ -4228,6 +4240,95 @@ describe("IssueDetail", () => {
     expect(
       container.querySelector('[aria-label="Open file in this issue"]'),
     ).not.toBeNull();
+  });
+
+  it.each([false, true])("reveals the file on a direct link to a planning issue (mobile: %s)", async (isMobile) => {
+    mockSidebarState.isMobile = isMobile;
+    mockPanelState.panelVisible = false;
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
+      enableExperimentalFileViewer: true,
+      enableStreamlinedUi: true,
+    });
+    mockIssuesApi.get.mockResolvedValue(createIssue({ workMode: "planning" }));
+    mockLocation.search = "?file=tickets%2Ftest-plan.md&section=p1";
+    mockLocation.hash = "#comment-comment-1";
+
+    await act(async () => root.render(<QueryClientProvider client={queryClient}><IssueDetail /></QueryClientProvider>));
+
+    await waitForAssertion(() => {
+      if (isMobile) {
+        expect(document.querySelector('[data-testid="mobile-task-side-panel"]')).not.toBeNull();
+      } else {
+        expect(mockOpenPanel.mock.calls.at(-1)?.[1]).toMatchObject({ reveal: true, onDismiss: expect.any(Function) });
+      }
+    });
+    expect(mockSetPanelVisible).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("opens an authored link once and restores the planning conversation on close (mobile: %s)", async (isMobile) => {
+    mockSidebarState.isMobile = isMobile;
+    mockPanelState.panelVisible = false;
+    fileLinkFixture.enabled = true;
+    mockInstanceSettingsApi.getExperimental.mockResolvedValue({
+      enableExperimentalFileViewer: true,
+      enableStreamlinedUi: true,
+    });
+    mockIssuesApi.get.mockResolvedValue(createIssue({ workMode: "planning" }));
+    const render = async () => {
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><IssueDetail /></QueryClientProvider>));
+    };
+    const originalHref = window.location.href;
+    const originalState = window.history.state;
+    window.history.replaceState(null, "", mockLocation.pathname);
+
+    try {
+      await render();
+      await waitForAssertion(() => expect(container.querySelector('a[data-workspace-file-link]')).not.toBeNull());
+      const link = container.querySelector<HTMLAnchorElement>('a[data-workspace-file-link]')!;
+      expect(link.textContent).toBe("P1 results and evidence");
+      expect(link.getAttribute("href")).toContain("section=p1");
+      await act(async () => link.click());
+
+      expect(mockNavigate).toHaveBeenCalledOnce();
+      const [entry, options] = mockNavigate.mock.calls[0]!;
+      expect(entry.search).toContain("section=p1");
+      expect(options).toMatchObject({
+        replace: false,
+        state: { fileViewerHistory: {
+          conversationKey: "issue-view",
+          origin: { desktopVisible: false, mobileOpen: false, beforePlanOverride: false },
+        } },
+      });
+      mockLocation.search = entry.search;
+      mockLocation.state = options.state;
+      window.history.replaceState(null, "", mockLocation.pathname + entry.search);
+      await render();
+
+      if (isMobile) {
+        const drawer = document.querySelector('[data-testid="mobile-task-side-panel"]');
+        expect(drawer).not.toBeNull();
+        await act(async () => mockTaskSidePanelRender.mock.calls.at(-1)?.[0].onRequestClose());
+      } else {
+        const panelOptions = mockOpenPanel.mock.calls.at(-1)?.[1];
+        expect(panelOptions.reveal).toBe(true);
+        await act(async () => panelOptions.onDismiss());
+      }
+      const [closed, closeOptions] = mockNavigate.mock.calls[1]!;
+      expect(closed.search).toBe("");
+      expect(closeOptions.replace).toBe(true);
+      mockLocation.search = closed.search;
+      mockLocation.state = closeOptions.state;
+      window.history.replaceState(null, "", mockLocation.pathname);
+      await render();
+
+      await waitForAssertion(() => expect(document.activeElement).toBe(link));
+      expect(document.querySelector('[data-testid="mobile-task-side-panel"]')).toBeNull();
+      expect(mockClosePanel).toHaveBeenCalled();
+      expect(mockSetPanelVisible).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(originalState, "", originalHref);
+    }
   });
 
   it("hides the properties sidebar on the first onboarding task until a plan document exists", async () => {

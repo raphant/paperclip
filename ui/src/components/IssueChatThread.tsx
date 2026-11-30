@@ -1047,10 +1047,12 @@ const IssueChatTextPart = memo(function IssueChatTextPart({
   text,
   recessed,
   onAccent,
+  savedComment,
 }: {
   text: string;
   recessed?: boolean;
   onAccent?: boolean;
+  savedComment: boolean;
 }) {
   const { onImageClick, externalReferences, linkCaseReferences } =
     useContext(IssueChatCtx);
@@ -1060,6 +1062,7 @@ const IssueChatTextPart = memo(function IssueChatTextPart({
         text={text}
         recessed={recessed}
         onImageClick={onImageClick}
+        linkWorkspaceFileDestinations={savedComment}
       />
     );
   }
@@ -1074,6 +1077,7 @@ const IssueChatTextPart = memo(function IssueChatTextPart({
       onImageClick={onImageClick}
       externalReferences={externalReferences}
       linkCaseReferences={linkCaseReferences}
+      linkWorkspaceFileDestinations={savedComment}
     >
       {text}
     </WorkspaceFileMarkdownBody>
@@ -1084,12 +1088,15 @@ export function SuccessfulRunHandoffCommentCallout({
   text,
   recessed,
   onImageClick,
+  linkWorkspaceFileDestinations = false,
 }: {
   text: string;
   recessed?: boolean;
   onImageClick?: (src: string) => void;
+  linkWorkspaceFileDestinations?: boolean;
 }) {
   const escalated = isSuccessfulRunHandoffEscalationComment(text);
+  const Body = linkWorkspaceFileDestinations ? WorkspaceFileMarkdownBody : MarkdownBody;
   return (
     <div
       className={cn(
@@ -1109,13 +1116,14 @@ export function SuccessfulRunHandoffCommentCallout({
               : "text-amber-600 dark:text-amber-300",
           )}
         />
-        <MarkdownBody
+        <Body
           className="min-w-0 text-sm leading-6"
           softBreaks
           onImageClick={onImageClick}
+          linkWorkspaceFileDestinations={linkWorkspaceFileDestinations}
         >
           {text}
-        </MarkdownBody>
+        </Body>
       </div>
     </div>
   );
@@ -1915,6 +1923,7 @@ const IssueChatTextParts = memo(function IssueChatTextParts({
             text={part.text}
             recessed={recessed}
             onAccent={onAccent}
+            savedComment={isSavedIssueChatComment(message)}
           />
         ))}
     </>
@@ -1981,6 +1990,7 @@ const IssueChatAssistantParts = memo(function IssueChatAssistantParts({
               key={`${message.id}:text:${group.index}`}
               text={group.part.text}
               recessed={hasCoT}
+              savedComment={isSavedIssueChatComment(message)}
             />
           );
         }
@@ -3554,13 +3564,14 @@ function SystemNoticeCommentContent({
     presentation,
     metadata: commentMetadata,
     body: (
-      <MarkdownBody
+      <WorkspaceFileMarkdownBody
         className="text-sm leading-6"
         softBreaks
         onImageClick={onImageClick}
+        linkWorkspaceFileDestinations={isSavedIssueChatComment(message)}
       >
         {bodyText}
-      </MarkdownBody>
+      </WorkspaceFileMarkdownBody>
     ),
     timestamp: toValidIsoString(message.createdAt),
     source,
@@ -3951,6 +3962,11 @@ function issueChatMessageCustom(
 function issueChatMessageKind(message: ThreadMessage): string {
   const custom = issueChatMessageCustom(message);
   return typeof custom.kind === "string" ? custom.kind : message.role;
+}
+
+function isSavedIssueChatComment(message: ThreadMessage): boolean {
+  const custom = issueChatMessageCustom(message);
+  return typeof custom.commentId === "string" && custom.clientStatus !== "pending";
 }
 
 function issueChatMessageCommentId(message: ThreadMessage): string | null {

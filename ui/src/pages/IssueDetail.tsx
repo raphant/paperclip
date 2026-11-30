@@ -96,8 +96,9 @@ import {
 } from "../lib/issue-queued-comment-queue";
 import { collectLiveIssueIds } from "../lib/liveIssueIds";
 import {
-  hasLegacyIssueDetailQuery,
   createIssueDetailPath,
+  hasLegacyIssueDetailQuery,
+  stripLegacyIssueDetailQuery,
   readIssueDetailLocationState,
   readIssueDetailBreadcrumb,
   readIssueDetailHeaderSeed,
@@ -235,6 +236,8 @@ import {
 } from "../components/ImageGalleryModal";
 import {
   FileViewerProvider,
+  readFileViewerHistory,
+  useFileViewerNavigation,
   useRequiredFileViewer,
 } from "../context/FileViewerContext";
 import { FileViewerSheet } from "../components/FileViewerSheet";
@@ -290,7 +293,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatIssueActivityAction } from "@/lib/activity-format";
 import { copyTextToClipboard } from "../lib/clipboard";
 import { buildIssuePropertiesPanelKey } from "../lib/issue-properties-panel-key";
-import { openSkillPanelState, shouldSuppressTaskPanelUntilPlan } from "../lib/task-side-panel-state";
+import { openSkillPanelState, readTaskSidePanelState, shouldSuppressTaskPanelUntilPlan } from "../lib/task-side-panel-state";
 import {
   buildAnsweredQuestionsDeliveryText,
   buildIssueThreadInteractionSummary,
@@ -2307,7 +2310,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
       ) : (
         <TaskChatScrollNavigation.Provider
           value={{
-            key: scrollLocation.key,
+            key: readFileViewerHistory(scrollLocation.state, scrollLocation.pathname)?.conversationKey ?? scrollLocation.key,
             restore: scrollNavigationType === "POP",
             hash: scrollLocation.hash,
           }}
@@ -3591,13 +3594,70 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       deferredPlanAvailable: Boolean(deferredPanelPlanDoc),
       panelBeforePlanOverride,
     });
+  const fileViewerNavigation = useFileViewerNavigation();
+  const fileViewerOpen = fileViewerEnabled && !!(fileViewerNavigation.state || fileViewerNavigation.browse);
+  const filePanelOpen = fileViewerOpen && taskChatShellEnabled;
+  const fileHistory = readFileViewerHistory(location.state, location.pathname);
+  const invokingLinkRef = useRef<{ conversationKey: string; anchor: HTMLElement } | null>(null);
+  const previousFileView = useRef<{ issueId: string; history: typeof fileHistory } | null>(null);
+
+  const captureFileViewerOrigin = useCallback((conversationKey: string) => {
+    const anchor = document.activeElement;
+    if (anchor instanceof HTMLElement && anchor.matches("a[data-workspace-file-link]")) {
+      invokingLinkRef.current = { conversationKey, anchor };
+    } else {
+      invokingLinkRef.current = null;
+    }
+    const savedPanel = issue ? readTaskSidePanelState(
+      currentUserId ?? "anonymous", issue.companyId, issue.id, fileViewerEnabled,
+    ) : null;
+    return {
+      desktopVisible: panelVisible,
+      mobileOpen: mobilePropsOpen,
+      beforePlanOverride: panelBeforePlanOverride,
+      tabId: savedPanel?.state.activeTabId ?? null,
+    };
+  }, [currentUserId, fileViewerEnabled, issue, mobilePropsOpen, panelBeforePlanOverride, panelVisible]);
+
+  useLayoutEffect(() => {
+    if (fileViewerOpen && issue?.id) {
+      previousFileView.current = { issueId: issue.id, history: fileHistory };
+      return;
+    }
+    const previous = previousFileView.current;
+    previousFileView.current = null;
+    if (!previous || previous.issueId !== issue?.id) return;
+    if (navigationType !== "POP" && fileHistory?.restoreFocus === false) return;
+    const origin = previous.history?.origin;
+    if (origin && taskChatShellEnabled) {
+      if (origin.desktopVisible !== panelVisible) setPanelVisible(origin.desktopVisible);
+      setMobilePropsOpen(origin.mobileOpen);
+      if (origin.beforePlanOverride !== panelBeforePlanOverride) {
+        setPanelBeforePlanOverrideIssueId(origin.beforePlanOverride ? issue.id : null);
+      }
+    }
+    const invocation = invokingLinkRef.current;
+    if (!invocation || invocation.conversationKey !== previous.history?.conversationKey) return;
+    requestAnimationFrame(() => {
+      if (previousFileView.current === null && invocation.anchor.isConnected) {
+        invocation.anchor.focus({ preventScroll: true });
+      }
+    });
+  }, [fileHistory, fileViewerOpen, issue?.id, navigationType, panelBeforePlanOverride, panelVisible, setPanelVisible, taskChatShellEnabled]);
+
+  const closeFileViewer = fileViewerNavigation.close;
   const openTaskSidePanel = useCallback(() => {
     if (suppressPanelUntilPlan && issue?.id) {
       setPanelBeforePlanOverrideIssueId(issue.id);
     }
     setPanelVisible(true);
   }, [issue?.id, setPanelVisible, suppressPanelUntilPlan]);
+  const keepTaskSidePanelOpen = useCallback(() => {
+    if (isMobile) setMobilePropsOpen(true);
+    else openTaskSidePanel();
+  }, [isMobile, openTaskSidePanel]);
   const handleOpenSkill = useCallback((skillId: string, name: string) => {
+    if (filePanelOpen) closeFileViewer({ replace: false, restoreFocus: false });
     const next = openSkillPanelState(
       { panelBeforePlanOverrideIssueId },
       { id: skillId, name }, issue?.id ?? null, suppressPanelUntilPlan,
@@ -3606,7 +3666,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     setPanelBeforePlanOverrideIssueId(next.panelBeforePlanOverrideIssueId);
     setPanelVisible(true);
     if (isMobile) setMobilePropsOpen(true);
-  }, [isMobile, issue?.id, panelBeforePlanOverrideIssueId, setPanelVisible, suppressPanelUntilPlan]);
+  }, [closeFileViewer, filePanelOpen, isMobile, issue?.id, panelBeforePlanOverrideIssueId, setPanelVisible, suppressPanelUntilPlan]);
   const registerArtifactTab = useCallback(() => {
     if (!issue?.id) return;
     setArtifactsOpenRequest((previous) => ({
@@ -3626,12 +3686,18 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     onArrival: registerArtifactTab,
   });
   const toggleTaskSidePanel = useCallback(() => {
+    if (filePanelOpen) {
+      closeFileViewer();
+      return;
+    }
     if (!panelVisible || suppressPanelUntilPlan) {
       openTaskSidePanel();
       return;
     }
     setPanelVisible(false);
   }, [
+    closeFileViewer,
+    filePanelOpen,
     openTaskSidePanel,
     panelVisible,
     setPanelVisible,
@@ -5415,7 +5481,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     }
 
     setBreadcrumbPanelControl({
-      open: panelVisible && !suppressPanelUntilPlan,
+      open: filePanelOpen || (panelVisible && !suppressPanelUntilPlan),
       onToggle: toggleTaskSidePanel,
     });
 
@@ -5423,6 +5489,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   }, [
     issue?.id,
     panelVisible,
+    filePanelOpen,
     setBreadcrumbPanelControl,
     streamlinedTaskDetailEnabled,
     suppressPanelUntilPlan,
@@ -5436,7 +5503,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       !streamlinedTaskDetailEnabled &&
       !isMobile &&
       Boolean(issue?.id) &&
-      (!panelVisible || suppressPanelUntilPlan);
+      !filePanelOpen && (!panelVisible || suppressPanelUntilPlan);
 
     setBreadcrumbToolbar(
       showTaskPanelLauncher ? (
@@ -5457,6 +5524,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     issue?.id,
     openTaskSidePanel,
     panelVisible,
+    filePanelOpen,
     setBreadcrumbToolbar,
     streamlinedTaskDetailEnabled,
     suppressPanelUntilPlan,
@@ -5505,7 +5573,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           pathname: taskCompany
             ? `/${taskCompany.issuePrefix}${taskPath}`
             : taskPath,
-          search: legacyQuery ? "" : location.search,
+          search: legacyQuery ? stripLegacyIssueDetailQuery(location.search) : location.search,
           hash: location.hash,
         },
         {
@@ -5624,7 +5692,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   );
 
   useLayoutEffect(() => {
-    if (!panelIssue || suppressPanelUntilPlan || (conversation && !conversation.issue)) {
+    if (!panelIssue || (suppressPanelUntilPlan && !filePanelOpen) || (conversation && !conversation.issue)) {
       closePanel();
       return;
     }
@@ -5658,6 +5726,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       onSkillOpened: handleSkillOpened,
     };
     if (taskChatShellEnabled) {
+      if (isMobile) return;
       openPanel(
         <IssueGalleryContext.Provider value={openIssueGallery}>
           <TaskSidePanel
@@ -5665,6 +5734,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             {...sharedProps}
             accountScope={currentUserId ?? "anonymous"}
             fileTabsEnabled={fileViewerEnabled}
+            captureFileViewerOrigin={captureFileViewerOrigin}
+            onLeaveFileForTab={keepTaskSidePanelOpen}
             streamlinedTabs={streamlinedTaskDetailEnabled}
             showSubtasksTab={streamlinedTaskDetailEnabled}
             tasksTab={resolvedTasksTab}
@@ -5673,7 +5744,11 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
             onArtifactsOpened={handleArtifactsOpened}
           />
         </IssueGalleryContext.Provider>,
-        { contentMode: "full-bleed" },
+        {
+          contentMode: "full-bleed",
+          reveal: filePanelOpen,
+          onDismiss: filePanelOpen ? closeFileViewer : undefined,
+        },
       );
     } else {
       openPanel(
@@ -5709,6 +5784,10 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     taskChatShellEnabled,
     currentUserId,
     fileViewerEnabled,
+    filePanelOpen,
+    closeFileViewer,
+    captureFileViewerOrigin,
+    keepTaskSidePanelOpen,
     resolvedTasksTab,
     artifactsOpenRequest,
     handleArtifactsOpened,
@@ -5953,7 +6032,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       const target = event.target;
       if (!(target instanceof Element)) return;
       const anchor = target.closest<HTMLAnchorElement>("a[href]");
-      if (!anchor) return;
+      if (!anchor || anchor.hasAttribute("data-workspace-file-link")) return;
       const rawHref = anchor.getAttribute("href");
       if (!rawHref) return;
 
@@ -7146,7 +7225,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           ) : null}
           {!streamlinedTaskDetailEnabled &&
           !taskChatShellEnabled &&
-          (!panelVisible || suppressPanelUntilPlan) ? (
+          !filePanelOpen && (!panelVisible || suppressPanelUntilPlan) ? (
             <TooltipProvider>
               <SidePanelToggleButton
                 open={false}
@@ -7389,7 +7468,11 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   ) : undefined;
 
   return (
-    <FileViewerProvider issueId={conversation && !conversation.issue ? "" : issue.id} enabled={fileViewerEnabled}>
+    <FileViewerProvider
+      issueId={conversation && !conversation.issue ? "" : issue.id}
+      enabled={fileViewerEnabled}
+      captureOrigin={captureFileViewerOrigin}
+    >
       <IssueGalleryContext.Provider value={openIssueGallery}>
         <div
           data-task-chat-shell={taskChatShellEnabled ? "" : undefined}
@@ -8103,7 +8186,13 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           />
 
           {/* Mobile properties drawer */}
-          <Sheet open={mobilePropsOpen} onOpenChange={setMobilePropsOpen}>
+          <Sheet
+            open={isMobile ? mobilePropsOpen || filePanelOpen : !taskChatShellEnabled && mobilePropsOpen}
+            onOpenChange={(next) => {
+              if (!next && filePanelOpen) closeFileViewer();
+              else setMobilePropsOpen(next);
+            }}
+          >
             <SheetContent
               side={
                 taskChatShellEnabled
@@ -8170,6 +8259,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                     onCheckMonitorNow={() => checkIssueMonitorNow.mutate()}
                     checkingMonitorNow={checkIssueMonitorNow.isPending}
                     fileTabsEnabled={fileViewerEnabled}
+                    captureFileViewerOrigin={captureFileViewerOrigin}
+                    onLeaveFileForTab={keepTaskSidePanelOpen}
                     streamlinedTabs={streamlinedTaskDetailEnabled}
                     showSubtasksTab={streamlinedTaskDetailEnabled}
                     tasksTab={resolvedTasksTab}
@@ -8184,7 +8275,10 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                         ? documentDeepLink
                         : null
                     }
-                    onRequestClose={() => setMobilePropsOpen(false)}
+                    onRequestClose={() => {
+                      if (filePanelOpen) closeFileViewer();
+                      else setMobilePropsOpen(false);
+                    }}
                   />
                 </>
               ) : (

@@ -9,6 +9,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   taskPanelDocumentTab,
   taskPanelPropertiesTab,
+  readTaskSidePanelState,
+  type TaskSidePanelTabPayload,
   writeTaskSidePanelState,
 } from "@/lib/task-side-panel-state";
 import { TaskSidePanel } from "./TaskSidePanel";
@@ -31,6 +33,7 @@ const fixture = vi.hoisted(() => ({
 const routeFixture = vi.hoisted(() => ({
   location: {
     pathname: "/issues/PAP-1",
+    key: "issue-view",
     search: "",
     hash: "",
     state: null as unknown,
@@ -78,7 +81,8 @@ vi.mock("./TaskDocumentPanel", () => ({
 }));
 
 vi.mock("./TaskWorkspaceFilePanel", () => ({
-  TaskWorkspaceFilePanel: () => <div>Workspace file</div>,
+  TaskWorkspaceFilePanel: ({ payload }: { payload: Extract<TaskSidePanelTabPayload, { kind: "workspace-file" }> }) =>
+    <div>Workspace file{payload.section && ` at ${payload.section}`}</div>,
 }));
 
 function issue(overrides: Partial<Issue> = {}): Issue {
@@ -461,13 +465,43 @@ describe("TaskSidePanel", () => {
     expect(container.textContent).toContain("Workspace file");
   });
 
+  it("updates the same tab on section navigation and restores the previous tab when the URL clears", async () => {
+    const props = { fileTabsEnabled: true, documentDeepLink: { documentKey: "brief", requestId: 1 } };
+    await render(panel(props));
+
+    async function navigateTo(search: string) {
+      routeFixture.location.search = search;
+      window.history.replaceState(null, "", routeFixture.location.pathname + search);
+      await render(panel(props));
+    }
+
+    const file = "?file=test-plan.md&workspace=execution";
+    await navigateTo(file + "&section=p1");
+    expect(container.textContent).toContain("Workspace file at p1");
+    await navigateTo(file + "&section=p2");
+    expect(container.textContent).toContain("Workspace file at p2");
+    expect(container.querySelectorAll('[data-side-panel-tab-target="workspace-file:execution:test-plan.md"]')).toHaveLength(1);
+    expect(readTaskSidePanelState("user-1", "company-1", "task-1", true)?.state.tabs)
+      .toContainEqual(expect.objectContaining({ payload: expect.objectContaining({ section: "p2" }) }));
+    await navigateTo(file + "&section=p1");
+    expect(container.textContent).toContain("Workspace file at p1");
+    await navigateTo(file);
+    expect(container.textContent).not.toContain("Workspace file at");
+    await navigateTo("");
+    expect(container.textContent).toContain("Document brief");
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("brief");
+    expect(routeFixture.navigate).not.toHaveBeenCalled();
+  });
+
   it("clears file-viewer URL state when switching to a non-file tab", async () => {
     routeFixture.location.search = "?file=ui%2Fsrc%2FApp.tsx&line=7&workspace=project";
     window.history.replaceState(null, "", `${routeFixture.location.pathname}${routeFixture.location.search}`);
-    await render(panel({ fileTabsEnabled: true }));
+    const onLeaveFileForTab = vi.fn();
+    await render(panel({ fileTabsEnabled: true, onLeaveFileForTab }));
 
     await act(async () => container.querySelector<HTMLButtonElement>("#side-panel-tab-properties")?.click());
 
+    expect(onLeaveFileForTab).toHaveBeenCalledOnce();
     expect(routeFixture.navigate).toHaveBeenCalledWith(
       expect.objectContaining({ pathname: "/issues/PAP-1", search: "" }),
       expect.objectContaining({ replace: false }),

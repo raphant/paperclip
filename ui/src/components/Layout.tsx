@@ -1,3 +1,4 @@
+import { readFileViewerHistory } from "@/context/FileViewerContext";
 import { SetupWizardSidebarOutlet } from "./SetupWizard";
 import { ChatSetupSidebarProvider } from "@/context/ChatSetupSidebarContext";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -142,7 +143,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   const previousPathname = useRef<string | null>(null);
   const mainContentRef = useRef<HTMLElement | null>(null);
   const scrollMemory = useRef(new NavigationScrollMemory());
-  const activeScrollKey = useRef<string>(location.key);
+  const activeScrollKey = useRef<string | null>(null);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const matchedCompany = useMemo(() => {
@@ -588,7 +589,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     const main = mainContentRef.current;
     if (!main) return;
     const recordScroll = () => {
-      scrollMemory.current.remember(activeScrollKey.current, main.scrollTop);
+      if (activeScrollKey.current) scrollMemory.current.remember(activeScrollKey.current, main.scrollTop);
     };
     main.addEventListener("scroll", recordScroll, { passive: true });
     return () => main.removeEventListener("scroll", recordScroll);
@@ -606,8 +607,11 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     previousPathname.current = location.pathname;
 
     const isHistoryPop = navigationType === "POP";
-    const restoredScrollTop = isHistoryPop ? scrollMemory.current.recall(location.key) : 0;
-    activeScrollKey.current = location.key;
+    const scrollKey = readFileViewerHistory(location.state, location.pathname)?.conversationKey ?? location.key;
+    const currentScrollKey = activeScrollKey.current;
+    activeScrollKey.current = scrollKey;
+    if (scrollKey === currentScrollKey) return;
+    const restoredScrollTop = isHistoryPop ? scrollMemory.current.recall(scrollKey) : 0;
 
     if (isHistoryPop) {
       applyMainContentScrollTop(main, restoredScrollTop);

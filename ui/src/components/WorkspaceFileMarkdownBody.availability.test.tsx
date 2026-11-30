@@ -23,7 +23,13 @@ vi.mock("@/lib/router", () => ({
   Link: ({ children, to, ...props }: { children: ReactNode; to: string }) => (
     <a href={to} {...props}>{children}</a>
   ),
-  useLocation: () => ({ pathname: "/PAP/issues/PAP-1", search: "", hash: "", state: null }),
+  useLocation: () => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash,
+    key: "issue",
+    state: null,
+  }),
   useNavigate: () => mockNavigate,
   useCaseHref: () => (identifier: string) => `/cases/${identifier}`,
 }));
@@ -35,6 +41,7 @@ vi.mock("../context/CompanyContext", () => ({
 import { FileViewerProvider } from "@/context/FileViewerContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { WorkspaceFileMarkdownBody } from "./WorkspaceFileMarkdownBody";
+import { TaskChatBubble } from "./task-chat/TaskChatBubble";
 
 const ISSUE_ID = "3fb1a3f4-3f0e-4c58-8d3e-1c2f0f5a9b11";
 const PROJECT_ID = "17acae7d-9d0c-46bf-9c82-be9694ac3461";
@@ -105,13 +112,13 @@ function echoOpenable(_issueId: string, queries: FileResourceQuery[]) {
 let container: HTMLDivElement;
 let root: Root;
 
-function render(children: ReactNode) {
+function render(children: ReactNode, viewerEnabled = true) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() => {
     root.render(
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <FileViewerProvider issueId={ISSUE_ID}>{children}</FileViewerProvider>
+          <FileViewerProvider issueId={ISSUE_ID} enabled={viewerEnabled}>{children}</FileViewerProvider>
         </ThemeProvider>
       </QueryClientProvider>,
     );
@@ -130,6 +137,7 @@ function chipPaths() {
 beforeEach(() => {
   mockAvailability.mockReset();
   mockNavigate.mockReset();
+  window.history.replaceState(null, "", "/PAP/issues/PAP-1?tab=chat#comment-1");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -138,9 +146,132 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("WorkspaceFileMarkdownBody availability gating", () => {
+  it("renders confirmed comment destinations as named links with one shared lookup", async () => {
+    const path = "tickets/2026PI4IP/FP-42020/test_plan.FP-42020.md";
+    const section = "p1-deployed-2026-11-30";
+    const comment = {
+      id: "comment-2",
+      kind: "message" as const,
+      author: "human" as const,
+      text: `[Test plan P1 result](${path}#${section})`,
+    };
+    let resolveBatch: ((value: WorkspaceFileAvailabilityResponse) => void) | undefined;
+    mockAvailability.mockReturnValue(new Promise((resolve) => { resolveBatch = resolve; }));
+
+    render(
+      <>
+        <WorkspaceFileMarkdownBody linkWorkspaceFileDestinations>
+          {`[**P1 results** and evidence](${path}#${section})`}
+        </WorkspaceFileMarkdownBody>
+        <TaskChatBubble item={{ ...comment, renderKey: comment.id }} />
+        <WorkspaceFileMarkdownBody linkWorkspaceFileDestinations>
+          {`[Earlier results](${path}#p0)`}
+        </WorkspaceFileMarkdownBody>
+      </>,
+    );
+
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+    expect(container.querySelector("strong")?.textContent).toBe("P1 results");
+    expect(container.textContent).toContain("Test plan P1 result");
+    await waitForExpectation(() => expect(mockAvailability).toHaveBeenCalledExactlyOnceWith(ISSUE_ID, [
+      { path, workspace: "auto", projectId: null, workspaceId: null },
+    ]));
+
+    act(() => resolveBatch!(respondWith([openable(path, {
+      workspaceKind: "project_workspace",
+      projectId: PROJECT_ID,
+      workspaceId: WORKSPACE_ID,
+    })])));
+    await waitForExpectation(() => expect(chips()).toHaveLength(3));
+
+    const links = [...container.querySelectorAll<HTMLAnchorElement>("a[href]")];
+    expect(links.map((link) => link.textContent)).toEqual(["P1 results and evidence", "Test plan P1 result", "Earlier results"]);
+    const [link, taskLink, earlierLink] = links;
+    expect(link?.hasAttribute("role")).toBe(false);
+    expect(link?.hasAttribute("aria-label")).toBe(false);
+    expect(link?.querySelector("strong")?.textContent).toBe("P1 results");
+    expect(link?.href).toBe(taskLink?.href);
+    expect(new URL(earlierLink!.href).searchParams.get("section")).toBe("p0");
+    const href = new URL(link!.href);
+    expect(href.pathname).toBe("/PAP/issues/PAP-1");
+    expect(href.hash).toBe("#comment-1");
+    expect(Object.fromEntries(href.searchParams)).toEqual({
+      tab: "chat", file: path, section, workspace: "project", projectId: PROJECT_ID, workspaceId: WORKSPACE_ID,
+    });
+
+    act(() => link!.click());
+
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate.mock.calls[0]![0]).toEqual({ pathname: href.pathname, hash: href.hash, search: href.search });
+    expect(document.activeElement).toBe(link);
+
+    const onModifiedClick = vi.fn((event: MouseEvent) => {
+      const handled = event.defaultPrevented;
+      event.preventDefault();
+      return handled;
+    });
+    document.addEventListener("click", onModifiedClick, { once: true });
+    act(() => taskLink!.dispatchEvent(new MouseEvent("click", {
+      bubbles: true, cancelable: true, ctrlKey: true,
+    })));
+    expect(onModifiedClick).toHaveReturnedWith(false);
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+
+    act(() => taskLink!.click());
+    expect(mockNavigate).toHaveBeenCalledTimes(2);
+    expect(mockNavigate.mock.calls[1]![0]).toEqual(mockNavigate.mock.calls[0]![0]);
+    expect(document.activeElement).toBe(taskLink);
+  });
+
+  it("announces an unavailable authored destination without navigating or falling back to its label", async () => {
+    mockAvailability.mockResolvedValue(respondWith([unavailable("docs/missing.md", "forbidden")]));
+
+    render(
+      <WorkspaceFileMarkdownBody linkWorkspaceFileDestinations>
+        {"[`docs/another.md`](docs/missing.md#p1)"}
+      </WorkspaceFileMarkdownBody>,
+    );
+
+    await waitForExpectation(() => expect(container.textContent).toContain("workspace file unavailable"));
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("code")?.textContent).toBe("docs/another.md");
+    expect(mockAvailability).toHaveBeenCalledExactlyOnceWith(ISSUE_ID, [
+      { path: "docs/missing.md", workspace: "auto", projectId: null, workspaceId: null },
+    ]);
+  });
+
+  it("leaves preview, transient, and reference-style links with their ordinary destinations", () => {
+    const text = "[Results](docs/test-plan.md#p1)";
+
+    render(
+      <>
+        <WorkspaceFileMarkdownBody>{text}</WorkspaceFileMarkdownBody>
+        <TaskChatBubble item={{ id: "streamed", kind: "message", author: "agent", text }} />
+        <WorkspaceFileMarkdownBody linkWorkspaceFileDestinations>
+          {"[Referenced][results]\n\n[results]: docs/test-plan.md#p1"}
+        </WorkspaceFileMarkdownBody>
+      </>,
+    );
+
+    expect([...container.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(
+      Array(3).fill("docs/test-plan.md#p1"),
+    );
+  });
+
+  it("leaves saved comment destinations as ordinary links when the viewer is disabled", () => {
+    render(
+      <WorkspaceFileMarkdownBody linkWorkspaceFileDestinations>
+        {"[Results](docs/test-plan.md#p1)"}
+      </WorkspaceFileMarkdownBody>,
+      false,
+    );
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("docs/test-plan.md#p1");
+  });
+
   it("renders plain inline code until the batch confirms the reference", async () => {
     let resolveBatch: ((value: WorkspaceFileAvailabilityResponse) => void) | undefined;
     mockAvailability.mockReturnValue(new Promise((resolve) => { resolveBatch = resolve; }));

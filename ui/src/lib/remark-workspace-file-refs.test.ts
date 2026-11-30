@@ -5,7 +5,7 @@ import {
   parseWorkspaceFileHref,
   type WorkspaceFileRefResolver,
 } from "./remark-workspace-file-refs";
-import type { WorkspaceFileAvailabilityTarget } from "./workspace-file-availability";
+import { WORKSPACE_FILE_AVAILABILITY_PENDING, type WorkspaceFileAvailabilityTarget } from "./workspace-file-availability";
 
 type MarkdownNode = {
   type: string;
@@ -22,10 +22,10 @@ const AUTO_TARGET: WorkspaceFileAvailabilityTarget = {
 };
 
 /** Resolver standing in for "the server confirmed every reference is openable". */
-const resolveAllOpenable: WorkspaceFileRefResolver = () => AUTO_TARGET;
+const resolveAllOpenable: WorkspaceFileRefResolver = () => ({ state: "openable", target: AUTO_TARGET });
 
 /** Fail-closed resolver: nothing is openable. */
-const resolveNoneOpenable: WorkspaceFileRefResolver = () => null;
+const resolveNoneOpenable: WorkspaceFileRefResolver = () => WORKSPACE_FILE_AVAILABILITY_PENDING;
 
 function textNode(value: string): MarkdownNode {
   return { type: "text", value };
@@ -178,6 +178,17 @@ describe("remarkWorkspaceFileRefs", () => {
     expect(link.children![1]?.type).toBe("inlineCode");
   });
 
+  it("looks up the authored destination before a code-only label", () => {
+    const label = inlineCode("ui/src/another.ts");
+    const link = { type: "link", url: "./README.md#p1", children: [label] };
+    const resolve = vi.fn(resolveAllOpenable);
+    createRemarkWorkspaceFileRefs(resolve, true)()(paragraph([link]));
+
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: "README.md" }));
+    expect(parseWorkspaceFileHref(link.url)).toMatchObject({ path: "README.md", section: "p1" });
+    expect(link.children).toEqual([label]);
+  });
+
   describe("availability gating", () => {
     it("leaves unresolved inline code as plain code", () => {
       const tree = paragraph([
@@ -212,7 +223,7 @@ describe("remarkWorkspaceFileRefs", () => {
         textNode(" and "),
         inlineCode("ui/src/missing.ts:2"),
       ]);
-      runPlugin(tree, (ref) => (ref.path === "ui/src/present.ts" ? AUTO_TARGET : null));
+      runPlugin(tree, (ref) => (ref.path === "ui/src/present.ts" ? resolveAllOpenable(ref) : resolveNoneOpenable(ref)));
       expect(tree.children![0].type).toBe("link");
       expect(tree.children![2].type).toBe("inlineCode");
     });
@@ -220,10 +231,13 @@ describe("remarkWorkspaceFileRefs", () => {
     it("binds the resolved workspace target to the generated viewer href", () => {
       const tree = paragraph([inlineCode("ui/src/a.ts:7")]);
       runPlugin(tree, () => ({
-        workspace: "project",
-        projectId: "17acae7d-9d0c-46bf-9c82-be9694ac3461",
-        workspaceId: "0de5f74f-a7d4-4f73-a9a0-455a2b968cf2",
-        projectName: "Paperclip Content",
+        state: "openable",
+        target: {
+          workspace: "project",
+          projectId: "17acae7d-9d0c-46bf-9c82-be9694ac3461",
+          workspaceId: "0de5f74f-a7d4-4f73-a9a0-455a2b968cf2",
+          projectName: "Paperclip Content",
+        },
       }));
       expect(parseWorkspaceFileHref(tree.children![0].url)).toMatchObject({
         path: "ui/src/a.ts",
@@ -237,10 +251,8 @@ describe("remarkWorkspaceFileRefs", () => {
     it("binds an execution-workspace target by selector without ids", () => {
       const tree = paragraph([inlineCode("ui/src/a.ts:7")]);
       runPlugin(tree, () => ({
-        workspace: "execution",
-        projectId: null,
-        workspaceId: null,
-        projectName: null,
+        state: "openable",
+        target: { ...AUTO_TARGET, workspace: "execution" },
       }));
       const parsed = parseWorkspaceFileHref(tree.children![0].url);
       expect(parsed?.workspace).toBe("execution");

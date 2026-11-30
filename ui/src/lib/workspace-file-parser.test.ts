@@ -1,5 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkspaceFileRef, formatWorkspaceFileRefDisplay } from "./workspace-file-parser";
+import { parseWorkspaceFileDestination, parseWorkspaceFileRef, formatWorkspaceFileRefDisplay } from "./workspace-file-parser";
+
+describe("parseWorkspaceFileDestination", () => {
+  it("decodes the path and named section once", () => {
+    expect(parseWorkspaceFileDestination("./notes/test%20plan%23A.md#%C3%A9-%2523")).toMatchObject({
+      path: "notes/test plan#A.md",
+      section: "é-%23",
+      line: null,
+      column: null,
+    });
+  });
+
+  it("recognizes a root filename and gives line fragments precedence", () => {
+    expect(parseWorkspaceFileDestination("README.md#%4C42C3")).toMatchObject({
+      path: "README.md",
+      section: null,
+      line: 42,
+      column: 3,
+    });
+  });
+
+  it.each([
+    "https://example.com/guide.md",
+    "/SEL/issues/SEL-1299",
+    "//example.com/guide.md",
+    "guide.md?mode=edit#p1",
+    "#p1",
+    "notes/guide",
+    "/Users/me/guide.md",
+    "./%2e%2e/guide.md",
+    "notes/%5cguide.md",
+    "notes/guide.md#%ZZ",
+  ])("leaves %s to regular Markdown", (destination) => {
+    expect(parseWorkspaceFileDestination(destination)).toBeNull();
+  });
+});
 
 describe("parseWorkspaceFileRef", () => {
   it("parses a simple workspace-relative path", () => {

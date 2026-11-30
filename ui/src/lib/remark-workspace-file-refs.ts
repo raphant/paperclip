@@ -1,23 +1,20 @@
 import type { WorkspaceFileSelector } from "@paperclipai/shared";
-import { parseWorkspaceFileRef, type ParsedWorkspaceFileRef } from "./workspace-file-parser";
-import type { WorkspaceFileAvailabilityTarget } from "./workspace-file-availability";
+import { parseWorkspaceFileDestination, parseWorkspaceFileRef, type ParsedWorkspaceFileRef } from "./workspace-file-parser";
+import type { WorkspaceFileAvailability, WorkspaceFileAvailabilityTarget } from "./workspace-file-availability";
 
 const WORKSPACE_FILE_HREF_SCHEME = "workspace-file:";
 
-/**
- * Decides whether a syntactically path-shaped reference may be promoted to a
- * workspace-file link. Returning null keeps the original markdown node, which
- * is the fail-closed default for pending, unavailable, and errored references.
- */
+/** Registers a candidate for availability and returns its current result. */
 export type WorkspaceFileRefResolver = (
   ref: ParsedWorkspaceFileRef,
-) => WorkspaceFileAvailabilityTarget | null;
+) => WorkspaceFileAvailability;
 
 type MarkdownNode = {
   type: string;
   value?: string;
   url?: string;
   children?: MarkdownNode[];
+  data?: { hProperties?: Record<string, string> };
 };
 
 export function buildWorkspaceFileHref(ref: ParsedWorkspaceFileRef): string {
@@ -29,6 +26,7 @@ export function buildWorkspaceFileHref(ref: ParsedWorkspaceFileRef): string {
   params.set("path", ref.path);
   if (ref.line !== null) params.set("line", String(ref.line));
   if (ref.column !== null) params.set("column", String(ref.column));
+  if (ref.section && ref.line === null) params.set("section", ref.section);
   if (ref.projectName) params.set("projectName", ref.projectName);
   return `${WORKSPACE_FILE_HREF_SCHEME}?${params.toString()}`;
 }
@@ -59,6 +57,7 @@ export function parseWorkspaceFileHref(href: string | null | undefined): ParsedW
     resourceKind: kindRaw === "directory" || path.endsWith("/") ? "directory" : "file",
     line: Number.isFinite(line) && line > 0 ? line : null,
     column: Number.isFinite(column) && column > 0 ? column : null,
+    section: Number.isFinite(line) && line > 0 ? null : params.get("section"),
     projectId: hasExplicitTarget ? projectIdRaw : null,
     workspaceId: hasExplicitTarget ? workspaceIdRaw : null,
     projectName: projectName || null,
@@ -104,16 +103,34 @@ function openableRef(
   ref: ParsedWorkspaceFileRef,
   resolve: WorkspaceFileRefResolver,
 ): ParsedWorkspaceFileRef | null {
-  const target = resolve(ref);
-  return target ? applyResolvedTarget(ref, target) : null;
+  const availability = resolve(ref);
+  return availability.state === "openable" ? applyResolvedTarget(ref, availability.target) : null;
 }
 
-function rewriteMarkdownTree(node: MarkdownNode, resolve: WorkspaceFileRefResolver) {
-  if (!Array.isArray(node.children) || node.children.length === 0) return;
+function rewriteMarkdownTree(
+  node: MarkdownNode,
+  resolve: WorkspaceFileRefResolver,
+  linkWorkspaceFileDestinations: boolean,
+) {
   // Existing links whose whole label is a workspace-file code span become
   // file-viewer links instead of issue/external links — but only when the
   // viewer can actually open them. Otherwise the ordinary link is preserved.
   if (node.type === "link") {
+    const destination = linkWorkspaceFileDestinations && node.url &&
+      node.data?.hProperties?.["data-paperclip-wiki-link"] !== "true"
+      ? parseWorkspaceFileDestination(node.url)
+      : null;
+    if (destination) {
+      const availability = resolve(destination);
+      node.data ??= {};
+      node.data.hProperties ??= {};
+      node.data.hProperties["data-workspace-file-destination"] = availability.state;
+      node.url = availability.state === "openable"
+        ? buildWorkspaceFileHref(applyResolvedTarget(destination, availability.target))
+        : "";
+      return;
+    }
+
     const ref = parseSingleInlineCodeFileRef(node);
     const resolved = ref ? openableRef(ref, resolve) : null;
     if (resolved) {
@@ -126,6 +143,7 @@ function rewriteMarkdownTree(node: MarkdownNode, resolve: WorkspaceFileRefResolv
     return;
   }
 
+  if (!Array.isArray(node.children) || node.children.length === 0) return;
   const nextChildren: MarkdownNode[] = [];
   for (const child of node.children) {
     if (child.type === "inlineCode" && typeof child.value === "string") {
@@ -136,23 +154,26 @@ function rewriteMarkdownTree(node: MarkdownNode, resolve: WorkspaceFileRefResolv
         continue;
       }
     }
-    rewriteMarkdownTree(child, resolve);
+    rewriteMarkdownTree(child, resolve, linkWorkspaceFileDestinations);
     nextChildren.push(child);
   }
   node.children = nextChildren;
 }
 
 /**
- * Promote path-shaped inline code to workspace-file links, gated on `resolve`.
+ * Promote path-shaped inline code and opted-in destinations, gated on `resolve`.
  *
  * The resolver doubles as the registration point: it is called exactly once per
  * candidate reference per parse, which is the set the availability registry
  * needs to check.
  */
-export function createRemarkWorkspaceFileRefs(resolve: WorkspaceFileRefResolver) {
+export function createRemarkWorkspaceFileRefs(
+  resolve: WorkspaceFileRefResolver,
+  linkWorkspaceFileDestinations = false,
+) {
   return function remarkWorkspaceFileRefs() {
     return (tree: MarkdownNode) => {
-      rewriteMarkdownTree(tree, resolve);
+      rewriteMarkdownTree(tree, resolve, linkWorkspaceFileDestinations);
     };
   };
 }
