@@ -108,6 +108,37 @@ export const AI_CONNECTION_CAPABILITIES: Record<
     },
   },
 };
+function normalizeAiConnectionAdapterType(
+  adapterType: string,
+  runnerProvider?: unknown,
+  acpxAgent?: unknown,
+): string {
+  if (adapterType !== "paperclip_runner") return adapterType;
+  return runnerProvider === "claude" ||
+    (runnerProvider === "acpx" && acpxAgent === "claude")
+    ? "claude_local"
+    : runnerProvider === "codex"
+      ? "codex_local"
+      : runnerProvider === "opencode"
+        ? "opencode_local"
+        : "unsupported";
+}
+export function adapterSupportsAiConnection(
+  adapterType: string,
+  runnerProvider?: unknown,
+  acpxAgent?: unknown,
+): boolean {
+  const resolved = normalizeAiConnectionAdapterType(
+    adapterType,
+    runnerProvider,
+    acpxAgent,
+  );
+  return Object.values(AI_CONNECTION_CAPABILITIES).some((provider) =>
+    Object.values(provider.methods).some((method) =>
+      method?.adapters.includes(resolved),
+    ),
+  );
+}
 export function isAiConnectionCompatible(
   requirement: AiConnectionMetadata | AiConnectionBinding,
   adapterType: string,
@@ -115,22 +146,17 @@ export function isAiConnectionCompatible(
   runnerProvider?: unknown,
   acpxAgent?: unknown,
 ): boolean {
-  if (adapterType === "paperclip_runner")
-    adapterType =
-      runnerProvider === "claude" ||
-      (runnerProvider === "acpx" && acpxAgent === "claude")
-        ? "claude_local"
-        : runnerProvider === "codex"
-          ? "codex_local"
-          : runnerProvider === "opencode"
-            ? "opencode_local"
-            : "unsupported";
+  const resolved = normalizeAiConnectionAdapterType(
+    adapterType,
+    runnerProvider,
+    acpxAgent,
+  );
   const methods = AI_CONNECTION_CAPABILITIES[requirement.provider].methods;
   const candidates = "mode" in requirement && requirement.mode === "responsible_user"
     ? Object.values(methods)
     : requirement.method ? [methods[requirement.method]] : [];
   return (
-    candidates.some((method) => method?.adapters.includes(adapterType)) &&
+    candidates.some((method) => method?.adapters.includes(resolved)) &&
     (requirement.provider !== "openrouter" ||
       (typeof model === "string" && model.startsWith("openrouter/")))
   );

@@ -6,7 +6,7 @@ import { toolConnections } from "@paperclipai/db";
 import { aiConnectionService } from "../services/ai-connections.js";
 import { defaultAiConnectionForHire } from "../services/agent-ai-connection-default.js";
 import { assertAiConnectionCreateAccess, canInstallSharedAiConnectionForNewAgent, responsibleUserForAiRequest, validateAiApiKey } from "./ai-connections.js";
-import { isAiConnectionCompatible } from "@paperclipai/shared";
+import { adapterSupportsAiConnection, isAiConnectionCompatible } from "@paperclipai/shared";
 import { applyConnectorSkills, resolveConnectorAssignments, annotateConnectorSkills, isConnectorSkill } from "../services/connector-runtime.js";
 import { getExecutionBlocker } from "../services/execution-blocker.js";
 import { paperclipRunnerTransitionConfig, normalizeLegacyRunnerProvider, isPaperclipRunnerProvider } from "@paperclipai/adapter-utils";
@@ -15,6 +15,7 @@ import { selectDashboardRunIds } from "../services/dashboard-run-selection.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import type { Db } from "@paperclipai/db";
 import type { ChatChannelService } from "../services/chat-channels.js";
@@ -5440,12 +5441,35 @@ export function agentRoutes(
         adapterConfig: patchData.adapterConfig,
       });
     }
-    if (existing.runtimeConfig.aiConnection && requestedRuntimeConfig && !requestedRuntimeConfig.aiConnection) requestedRuntimeConfig.aiConnection = existing.runtimeConfig.aiConnection;
-    const nextAiBinding = aiConnectionBindingSchema.safeParse(requestedRuntimeConfig?.aiConnection ?? existing.runtimeConfig.aiConnection).data;
+    const aiConfig = (patchData.adapterConfig ?? existing.adapterConfig) as Record<string, unknown>;
+    const targetSupportsAiConnection = adapterSupportsAiConnection(
+      requestedAdapterType,
+      aiConfig.provider,
+      aiConfig.acpxAgent,
+    );
+    const existingAiConnection = existing.runtimeConfig.aiConnection;
+    const requestedAiConnection = requestedRuntimeConfig?.aiConnection;
+    const clearingUnsupportedAiConnection =
+      touchesAdapterConfiguration
+      && !targetSupportsAiConnection
+      && Boolean(existingAiConnection)
+      && (requestedAiConnection === undefined
+        || requestedAiConnection === null
+        || isDeepStrictEqual(requestedAiConnection, existingAiConnection));
+    if (clearingUnsupportedAiConnection) {
+      requestedRuntimeConfig = requestedRuntimeConfig
+        ? { ...requestedRuntimeConfig }
+        : { ...existing.runtimeConfig };
+      delete requestedRuntimeConfig.aiConnection;
+    } else if (existingAiConnection && requestedRuntimeConfig && !requestedRuntimeConfig.aiConnection) {
+      requestedRuntimeConfig.aiConnection = existingAiConnection;
+    }
+    const nextAiBinding = clearingUnsupportedAiConnection
+      ? undefined
+      : aiConnectionBindingSchema.safeParse(requestedRuntimeConfig?.aiConnection ?? existingAiConnection).data;
     if (nextAiBinding) {
       await assertCanUpdateAgent(req, existing);
-      const changed = JSON.stringify(nextAiBinding) !== JSON.stringify(existing.runtimeConfig.aiConnection);
-      const aiConfig = (patchData.adapterConfig ?? existing.adapterConfig) as Record<string, unknown>;
+      const changed = JSON.stringify(nextAiBinding) !== JSON.stringify(existingAiConnection);
       if (!isAiConnectionCompatible(nextAiBinding, requestedAdapterType, aiConfig.model, aiConfig.provider, aiConfig.acpxAgent)) throw unprocessable("Select an AI connection compatible with the new harness and model");
       if (changed) await validateManagedAgentBinding(req, existing.companyId, existing.id, requestedAdapterType, aiConfig, nextAiBinding, (patchData.defaultEnvironmentId !== undefined ? patchData.defaultEnvironmentId : existing.defaultEnvironmentId) as string | null, true);
     }

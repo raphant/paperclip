@@ -828,4 +828,93 @@ describe("AI connection recovery delivery", () => {
       }
     }, 30000,
   );
+
+  it("clears an existing AI connection when switching to a harness that uses no stored AI connection, while keeping compatibility checks for harnesses that do", async () => {
+    const { agentRoutes } = await import("../routes/agents.js");
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.actor = { type: "board", source: "local_implicit", userId: "alice", companyIds: [companyId] };
+      next();
+    });
+    app.use("/api", agentRoutes(db));
+    app.use((error: { status?: number; message: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      res.status(error.status ?? 500).json({ error: error.message });
+    });
+
+    const devinSwitchId = randomUUID();
+    const geminiSwitchId = randomUUID();
+    const codexSwitchId = randomUUID();
+    const explicitBindingId = randomUUID();
+    const anthropicBinding = { provider: "anthropic", method: "subscription", mode: "responsible_user" } as const;
+    const openaiBinding = { provider: "openai", method: "api_key", mode: "responsible_user" } as const;
+    await db.insert(agents).values([
+      {
+        id: devinSwitchId,
+        companyId,
+        name: "Devin switcher",
+        adapterType: "claude_local",
+        adapterConfig: { model: "claude-opus-5-5" },
+        runtimeConfig: { aiConnection: anthropicBinding, heartbeat: { enabled: false } },
+      },
+      {
+        id: geminiSwitchId,
+        companyId,
+        name: "Gemini switcher",
+        adapterType: "claude_local",
+        adapterConfig: { model: "claude-opus-5-5" },
+        runtimeConfig: { aiConnection: anthropicBinding, heartbeat: { enabled: false } },
+      },
+      {
+        id: codexSwitchId,
+        companyId,
+        name: "Codex switcher",
+        adapterType: "claude_local",
+        adapterConfig: { model: "claude-opus-5-5" },
+        runtimeConfig: { aiConnection: anthropicBinding },
+      },
+      {
+        id: explicitBindingId,
+        companyId,
+        name: "Explicit bad binding switcher",
+        adapterType: "claude_local",
+        adapterConfig: { model: "claude-opus-5-5" },
+        runtimeConfig: { aiConnection: anthropicBinding },
+      },
+    ]);
+
+    const toDevin = await request(app)
+      .patch(`/api/agents/${devinSwitchId}`)
+      .send({ adapterType: "devin_local", adapterConfig: { model: "gpt-6-2-astra-medium" } });
+    expect(toDevin.status, JSON.stringify(toDevin.body)).toBe(200);
+    expect(toDevin.body.adapterType).toBe("devin_local");
+    expect(toDevin.body.runtimeConfig.aiConnection).toBeUndefined();
+    expect(toDevin.body.runtimeConfig.heartbeat).toEqual({ enabled: false });
+
+    const toGeminiWithEchoedRuntime = await request(app)
+      .patch(`/api/agents/${geminiSwitchId}`)
+      .send({
+        adapterType: "gemini_local",
+        adapterConfig: { model: "gemini-3.8-flash" },
+        runtimeConfig: { aiConnection: anthropicBinding, heartbeat: { enabled: true } },
+      });
+    expect(toGeminiWithEchoedRuntime.status, JSON.stringify(toGeminiWithEchoedRuntime.body)).toBe(200);
+    expect(toGeminiWithEchoedRuntime.body.adapterType).toBe("gemini_local");
+    expect(toGeminiWithEchoedRuntime.body.runtimeConfig.aiConnection).toBeUndefined();
+    expect(toGeminiWithEchoedRuntime.body.runtimeConfig.heartbeat).toEqual({ enabled: true });
+
+    const toCodexWithoutConnection = await request(app)
+      .patch(`/api/agents/${codexSwitchId}`)
+      .send({ adapterType: "codex_local", adapterConfig: { model: "gpt-6-sol" } });
+    expect(toCodexWithoutConnection.status, JSON.stringify(toCodexWithoutConnection.body)).toBe(422);
+
+    const toDevinWithNewConnection = await request(app)
+      .patch(`/api/agents/${explicitBindingId}`)
+      .send({
+        adapterType: "devin_local",
+        adapterConfig: { model: "gpt-6-2-astra-medium" },
+        runtimeConfig: { aiConnection: openaiBinding },
+      });
+    expect(toDevinWithNewConnection.status, JSON.stringify(toDevinWithNewConnection.body)).toBe(422);
+  });
 });
