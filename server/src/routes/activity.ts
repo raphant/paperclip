@@ -99,8 +99,22 @@ const createActivitySchema = z.object({
   details: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
+const MAX_ACTIVITY_ACTIONS = 10;
+const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
+
 const companyActivityQuerySchema = z.object({
-  agentId: z.preprocess((value) => (value === "" ? undefined : value), z.string().guid().optional()),
+  agentId: z.preprocess(emptyToUndefined, z.string().guid().optional()),
+  // `since`: an ISO 8601 time; only rows at or after it.
+  since: z.preprocess(emptyToUndefined, z.string().datetime({ offset: true, message: "since must be an ISO 8601 time, such as 2026-12-01T06:00:00Z" }).optional()),
+  // `actions`: a comma list of action names (for example issue.updated), or the param repeated; only rows with one of them.
+  actions: z.preprocess(
+    (value) => {
+      const parts = (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === "string")
+        .flatMap((v) => v.split(",")).map((a) => a.trim()).filter(Boolean);
+      return parts.length ? parts : undefined;
+    },
+    z.array(z.string().min(1).max(100)).max(MAX_ACTIVITY_ACTIONS, `actions takes at most ${MAX_ACTIVITY_ACTIONS} names`).optional(),
+  ),
 });
 
 const agentActionAuditActorScopeSchema = z.enum(["agents", "all"]);
@@ -228,7 +242,11 @@ export function activityRoutes(db: Db) {
     assertCompanyAccess(req, companyId);
     if (!(await assertCompanyScopeReadAllowed(req, res, companyId))) return;
 
-    const parsedQuery = companyActivityQuerySchema.safeParse({ agentId: req.query.agentId });
+    const parsedQuery = companyActivityQuerySchema.safeParse({
+      agentId: req.query.agentId,
+      since: req.query.since,
+      actions: req.query.actions,
+    });
     if (!parsedQuery.success) {
       throw badRequest("Invalid activity query", parsedQuery.error.issues);
     }
@@ -238,6 +256,8 @@ export function activityRoutes(db: Db) {
       agentId: parsedQuery.data.agentId,
       entityType: req.query.entityType as string | undefined,
       entityId: req.query.entityId as string | undefined,
+      since: parsedQuery.data.since ? new Date(parsedQuery.data.since) : undefined,
+      actions: parsedQuery.data.actions,
       limit: normalizeActivityLimit(Number(req.query.limit)),
     };
     const result = await svc.list(filters);

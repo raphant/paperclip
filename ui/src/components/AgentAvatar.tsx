@@ -2,6 +2,7 @@ import { agentAvatarUrl } from "@/lib/agent-avatar-url";
 import { useState } from "react";
 import { resolveAgentAppearance, type AgentAppearance, type AgentAvatarSize, type CharacterState } from "@paperclipai/shared";
 import { cn } from "@/lib/utils";
+import { agentIconMaskUrl, ObjectIcon } from "@/lib/agent-icons";
 import { deriveInitials } from "./Identity";
 
 export type AvatarAgent = { id?: string; name?: string; appearance?: AgentAppearance | null; avatarUrl?: string | null };
@@ -18,11 +19,29 @@ export interface AgentAvatarProps {
   pose?: CharacterState;
   muted?: boolean;
   className?: string;
+  /**
+   * The agent's `icon`. When it is one of the 16 role icons, the avatar draws that icon instead of the face, in the
+   * agent's palette color made lighter on dark and darker on light, or grey when muted. Any other value, or none,
+   * keeps the face. Only the Command center passes it today.
+   */
+  icon?: string | null;
 }
-export function AgentAvatar({ agent, appearance, size = 24, name, label, pose = "rest", muted = false, className }: AgentAvatarProps) {
+export function AgentAvatar({ agent, appearance, size = 24, name, label, pose = "rest", muted = false, className, icon }: AgentAvatarProps) {
   const identity = resolveAgentAppearance(appearance ?? agent?.appearance, agent?.id);
   const src = agentAvatarUrl(identity, size, 1, pose, muted);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (agentIconMaskUrl(icon)) {
+    return (
+      // The picked sheet's color rule: the agent's color made lighter on dark and darker on light, so pale colors stay readable.
+      <span data-slot="agent-avatar" data-agent-role-icon={icon}
+        className={cn("relative inline-flex shrink-0 items-center justify-center align-middle", avatarSizeClasses[size],
+          muted ? "text-muted-foreground" : "text-[color-mix(in_srgb,var(--agent-icon-c)_50%,#000)] dark:text-[color-mix(in_srgb,var(--agent-icon-c)_72%,#fff)]", className)}
+        style={{ ["--agent-icon-c" as string]: `var(--agent-cap-v1-${identity.paletteId}-b)` }}
+        role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+        <ObjectIcon name={icon!} className="size-[72%]" />
+      </span>
+    );
+  }
   return (
     <span data-slot="agent-avatar" className={cn("relative inline-flex shrink-0 items-center justify-center align-middle", avatarSizeClasses[size], className)}
       role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>

@@ -134,6 +134,24 @@ export const AGENT_ICON_NAMES = [
   "hexagon",
   "pentagon",
   "fingerprint",
+  // The SE Labs roles (set A, Objects, picked by Raphant): one drawing each, shown in the agent's color.
+  // Their SVGs are in ui/src/lib/agent-icons/objects/, one file per name.
+  "tech-lead",
+  "planner",
+  "plan-reviewer",
+  "test-planner",
+  "simplifier",
+  "designer",
+  "researcher",
+  "price-generation-researcher",
+  "market-move-researcher",
+  "environment-researcher",
+  "engineer",
+  "runtime-tester",
+  "code-reviewer",
+  "representative",
+  "learning-agent",
+  "reflection-coach",
 ] as const;
 export type AgentIconName = (typeof AGENT_ICON_NAMES)[number];
 

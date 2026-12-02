@@ -7,7 +7,7 @@ import {
   parseSkillMentionHref,
   parseUserMentionHref,
 } from "@paperclipai/shared";
-import { getAgentIcon } from "./agent-icons";
+import { agentIconMaskUrl, getAgentIcon } from "./agent-icons";
 import { hexToRgb, pickTextColorForPillBg } from "./color-contrast";
 
 export type ParsedMentionChip =
@@ -175,6 +175,14 @@ function buildAgentIconMask(iconName: string | null): string | null {
   const cacheKey = iconName ?? "__default__";
   const cached = iconMaskCache.get(cacheKey);
   if (cached) return cached;
+
+  // A role icon is already an SVG file; Lucide icons are rebuilt from their icon node below.
+  const roleUrl = agentIconMaskUrl(iconName);
+  if (roleUrl) {
+    const url = `url("${roleUrl}")`;
+    iconMaskCache.set(cacheKey, url);
+    return url;
+  }
 
   const Icon = getAgentIcon(iconName);
   const iconNode = resolveLucideIconNode(Icon);

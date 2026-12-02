@@ -65,13 +65,15 @@ export interface IssueForRun {
 export const activityApi = {
   list: (
     companyId: string,
-    filters?: { entityType?: string; entityId?: string; agentId?: string; limit?: number },
+    filters?: { entityType?: string; entityId?: string; agentId?: string; since?: string; actions?: string[]; limit?: number },
     options?: RequestOptions,
   ) => {
     const params = new URLSearchParams();
     if (filters?.entityType) params.set("entityType", filters.entityType);
     if (filters?.entityId) params.set("entityId", filters.entityId);
     if (filters?.agentId) params.set("agentId", filters.agentId);
+    if (filters?.since) params.set("since", filters.since);
+    if (filters?.actions?.length) params.set("actions", filters.actions.join(","));
     if (filters?.limit) params.set("limit", String(filters.limit));
     const qs = params.toString();
     return api.get<ActivityEvent[]>(`/companies/${companyId}/activity${qs ? `?${qs}` : ""}`, options);

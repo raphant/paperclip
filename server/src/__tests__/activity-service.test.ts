@@ -150,6 +150,35 @@ describeEmbeddedPostgres("activity service", () => {
     expect(result.map((event) => event.action)).toEqual(["test.newest", "test.middle"]);
   });
 
+  it("filters company activity lists by since and actions, alone or together", async () => {
+    const companyId = randomUUID();
+    await db.insert(companies).values({
+      id: companyId,
+      name: "Paperclip",
+      issuePrefix: `S${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
+      requireBoardApprovalForNewAgents: false,
+    });
+    const row = (action: string, at: string) => ({
+      companyId, actorType: "system" as const, actorId: "system", action, entityType: "company", entityId: companyId, createdAt: new Date(at),
+    });
+    await db.insert(activityLog).values([
+      row("test.kept", "2026-04-21T09:00:00.000Z"),
+      row("test.other", "2026-04-21T10:00:00.000Z"),
+      row("test.kept", "2026-04-21T11:00:00.000Z"),
+      row("test.third", "2026-04-21T12:00:00.000Z"),
+    ]);
+    const svc = activityService(db);
+    const list = async (filters: { since?: Date; actions?: string[] }) =>
+      (await svc.list({ companyId, ...filters })).map((event) => `${event.action}@${event.createdAt.toISOString().slice(11, 13)}`);
+
+    // since is inclusive: the 10:00 row is kept.
+    expect(await list({ since: new Date("2026-04-21T10:00:00.000Z") })).toEqual(["test.third@12", "test.kept@11", "test.other@10"]);
+    expect(await list({ actions: ["test.kept", "test.third"] })).toEqual(["test.third@12", "test.kept@11", "test.kept@09"]);
+    expect(await list({ since: new Date("2026-04-21T10:00:00.000Z"), actions: ["test.kept"] })).toEqual(["test.kept@11"]);
+    // An empty actions list is no filter, as with no param.
+    expect(await list({ actions: [] })).toEqual(await list({}));
+  });
+
   it("returns compact usage and result summaries for issue runs", async () => {
     const companyId = randomUUID();
     const agentId = randomUUID();

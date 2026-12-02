@@ -1,5 +1,5 @@
 import { executionProjectionsForRuns } from "./execution-projection.js";
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import {
   activityLog,
@@ -27,6 +27,10 @@ export interface ActivityFilters {
   agentId?: string;
   entityType?: string;
   entityId?: string;
+  /** Only rows created at or after this time. */
+  since?: Date;
+  /** Only rows with one of these actions. An empty list is treated as no filter. */
+  actions?: string[];
   limit?: number;
 }
 
@@ -348,6 +352,12 @@ export function activityService(db: Db) {
       }
       if (filters.entityId) {
         conditions.push(eq(activityLog.entityId, filters.entityId));
+      }
+      if (filters.since) {
+        conditions.push(gte(activityLog.createdAt, filters.since));
+      }
+      if (filters.actions && filters.actions.length > 0) {
+        conditions.push(inArray(activityLog.action, filters.actions));
       }
 
       return db

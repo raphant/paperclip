@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { Agent } from "@paperclipai/shared";
@@ -7,15 +7,14 @@ import { queryKeys } from "../lib/queryKeys";
 import {
   isIssueThreadInteraction,
   type AskUserQuestionsAnswer,
-  type AskUserQuestionsInteraction,
   type IssueThreadInteraction,
   type RequestCheckboxConfirmationInteraction,
   type RequestConfirmationInteraction,
-  type RequestItemVerdictsInteraction,
   type RequestItemVerdictValue,
   type SuggestTasksInteraction,
 } from "../lib/issue-thread-interactions";
 import { IssueThreadInteractionCard } from "./IssueThreadInteractionCard";
+import { TaskChatCompactInteractionCard } from "./task-chat/TaskChatCompactInteractionCard";
 
 interface AttentionInteractionResolverProps {
   companyId: string;
@@ -26,6 +25,11 @@ interface AttentionInteractionResolverProps {
   userLabelMap?: ReadonlyMap<string, string> | null;
   /** Called after a resolution so the parent can refresh the feed. */
   onResolved?: () => void;
+  /**
+   * "thread" (default): the issue thread's card. "compact": the task chat's card with no title row of its
+   * own, and "Answer" on a question form whose agent set no submit label. The Command center's Close-up uses it.
+   */
+  card?: "thread" | "compact";
 }
 
 export function replaceResolvedInteraction(
@@ -54,6 +58,7 @@ export function AttentionInteractionResolver({
   currentUserId,
   userLabelMap,
   onResolved,
+  card = "thread",
 }: AttentionInteractionResolverProps) {
   const queryClient = useQueryClient();
 
@@ -141,27 +146,38 @@ export function AttentionInteractionResolver({
     );
   }
 
-  return (
-    <IssueThreadInteractionCard
-      interaction={interaction}
-      agentMap={agentMap}
-      currentUserId={currentUserId}
-      userLabelMap={userLabelMap}
-      onAcceptInteraction={(target, selectedClientKeys, selectedOptionIds, rememberAction) =>
-        acceptMutation.mutateAsync({ interaction: target, selectedClientKeys, selectedOptionIds, rememberAction }).then(() => undefined)
-      }
-      onRejectInteraction={(target, reason) =>
-        rejectMutation.mutateAsync({ interactionId: target.id, reason }).then(() => undefined)
-      }
-      onSubmitInteractionAnswers={(target: AskUserQuestionsInteraction, answers) =>
-        respondMutation.mutateAsync({ interactionId: target.id, answers }).then(() => undefined)
-      }
-      onCancelInteraction={(target: AskUserQuestionsInteraction) =>
-        cancelMutation.mutateAsync({ interactionId: target.id }).then(() => undefined)
-      }
-      onSubmitInteractionVerdicts={(target: RequestItemVerdictsInteraction, verdicts) =>
-        verdictsMutation.mutateAsync({ interactionId: target.id, verdicts }).then(() => undefined)
-      }
-    />
-  );
+  const handlers: Omit<ComponentProps<typeof IssueThreadInteractionCard>, "interaction"> = {
+    agentMap,
+    currentUserId,
+    userLabelMap,
+    onAcceptInteraction: (target, selectedClientKeys, selectedOptionIds, rememberAction) =>
+      acceptMutation.mutateAsync({ interaction: target, selectedClientKeys, selectedOptionIds, rememberAction }).then(() => undefined),
+    onRejectInteraction: (target, reason) =>
+      rejectMutation.mutateAsync({ interactionId: target.id, reason }).then(() => undefined),
+    onSubmitInteractionAnswers: (target, answers) =>
+      respondMutation.mutateAsync({ interactionId: target.id, answers }).then(() => undefined),
+    onCancelInteraction: (target) =>
+      cancelMutation.mutateAsync({ interactionId: target.id }).then(() => undefined),
+    onSubmitInteractionVerdicts: (target, verdicts) =>
+      verdictsMutation.mutateAsync({ interactionId: target.id, verdicts }).then(() => undefined),
+  };
+
+  if (card === "compact") {
+    return (
+      <div className="cc-compact-card" data-kind={interaction.kind}>
+        <TaskChatCompactInteractionCard presentation="takeover" interaction={withAnswerLabel(interaction)} {...handlers} />
+      </div>
+    );
+  }
+  return <IssueThreadInteractionCard interaction={interaction} {...handlers} />;
+}
+
+/** A question form whose agent set no submit label says "Answer" instead of "Submit answers". */
+function withAnswerLabel(interaction: IssueThreadInteraction): IssueThreadInteraction {
+  if (interaction.kind !== "ask_user_questions") return interaction;
+  const { payload } = interaction;
+  if (payload.questionSet) {
+    return payload.questionSet.submitLabel ? interaction : { ...interaction, payload: { ...payload, questionSet: { ...payload.questionSet, submitLabel: "Answer" } } };
+  }
+  return payload.submitLabel ? interaction : { ...interaction, payload: { ...payload, submitLabel: "Answer" } };
 }

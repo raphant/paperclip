@@ -125,6 +125,13 @@ function installStorybookApiFixtures() {
       return Response.json(storybookCompanies);
     }
 
+    // Every Markdown editor reads the company's skills and routines (its slash commands). No story has any,
+    // so a GET gets empty lists instead of the static Storybook server's 404. Other methods fall through.
+    if ((init?.method ?? "GET").toUpperCase() === "GET"
+      && (url.pathname === "/api/companies/company-storybook/skills" || url.pathname === "/api/companies/company-storybook/routines")) {
+      return Response.json([]);
+    }
+
     if (url.pathname === "/api/companies/company-storybook/user-directory") {
       return Response.json({
         users: [

@@ -82,6 +82,7 @@ export interface LiveRunForIssue {
   currentToolName?: string | null;
   lastAssistantSnippet?: string | null;
   lastEventAt?: string | null;
+  lastOutputAt?: string | null;
 }
 
 export interface WatchdogDecisionInput {
@@ -108,6 +109,7 @@ export type RuntimeRequestResolution =
 
 export interface HeartbeatRunListOptions {
   summary?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface ProviderTraceInspection {
@@ -130,6 +132,7 @@ export const heartbeatsApi = {
     const qs = searchParams.toString();
     return api.get<HeartbeatRun[]>(
       `/companies/${companyId}/heartbeat-runs${qs ? `?${qs}` : ""}`,
+      options.signal ? { signal: options.signal } : undefined,
     );
   },
   get: (runId: string) => api.get<HeartbeatRun>(`/heartbeat-runs/${runId}`),

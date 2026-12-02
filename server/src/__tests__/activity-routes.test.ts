@@ -247,6 +247,72 @@ describe.sequential("activity routes", () => {
     expect(mockActivityService.list).toHaveBeenCalledWith(expect.objectContaining({ agentId }));
   });
 
+  it("passes since and actions filters to company activity lists", async () => {
+    mockActivityService.list.mockResolvedValue([]);
+
+    const app = await createApp();
+    const res = await requestApp(app, (baseUrl) =>
+      request(baseUrl).get(
+        "/api/companies/company-1/activity?since=2026-12-01T06:00:00Z&actions=issue.updated,%20issue.thread_interaction_answered&limit=500",
+      ),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockActivityService.list).toHaveBeenCalledWith({
+      companyId: "company-1",
+      agentId: undefined,
+      entityType: undefined,
+      entityId: undefined,
+      since: new Date("2026-12-01T06:00:00.000Z"),
+      actions: ["issue.updated", "issue.thread_interaction_answered"],
+      limit: 500,
+    });
+  });
+
+  it("passes since alone and actions alone", async () => {
+    mockActivityService.list.mockResolvedValue([]);
+    const app = await createApp();
+
+    await requestApp(app, (baseUrl) => request(baseUrl).get("/api/companies/company-1/activity?since=2026-12-01T00:00:00-06:00"));
+    expect(mockActivityService.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ since: new Date("2026-12-01T06:00:00.000Z"), actions: undefined }),
+    );
+
+    await requestApp(app, (baseUrl) => request(baseUrl).get("/api/companies/company-1/activity?actions=issue.updated"));
+    expect(mockActivityService.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ since: undefined, actions: ["issue.updated"] }),
+    );
+  });
+
+  it("reads a repeated actions param as one list", async () => {
+    mockActivityService.list.mockResolvedValue([]);
+    const app = await createApp();
+
+    const res = await requestApp(app, (baseUrl) =>
+      request(baseUrl).get("/api/companies/company-1/activity?actions=issue.updated&actions=issue.thread_interaction_answered,issue.thread_interaction_created"),
+    );
+    expect(res.status).toBe(200);
+    expect(mockActivityService.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: ["issue.updated", "issue.thread_interaction_answered", "issue.thread_interaction_created"] }),
+    );
+  });
+
+  it.each([
+    ["not a time", "since=yesterday", "since must be an ISO 8601 time"],
+    ["a date with no time", "since=2026-12-01", "since must be an ISO 8601 time"],
+    ["too many actions", `actions=${Array.from({ length: 11 }, (_, i) => `a.${i}`).join(",")}`, "actions takes at most 10 names"],
+    ["too many repeated actions", Array.from({ length: 11 }, (_, i) => `actions=a.${i}`).join("&"), "actions takes at most 10 names"],
+  ])("rejects %s with 400 and the reason", async (_label, query, reason) => {
+    mockActivityService.list.mockResolvedValue([]);
+
+    const app = await createApp();
+    const res = await requestApp(app, (baseUrl) => request(baseUrl).get(`/api/companies/company-1/activity?${query}`));
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain(reason);
+    expect(mockActivityService.list).not.toHaveBeenCalled();
+  });
+
   it("caps requested company activity list limits", async () => {
     mockActivityService.list.mockResolvedValue([]);
 

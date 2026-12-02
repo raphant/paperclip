@@ -168,6 +168,7 @@ describeEmbeddedPostgres("attention service", () => {
     projectId?: string | null;
     projectWorkspaceId?: string | null;
     executionState?: Record<string, unknown> | null;
+    executionPolicy?: Record<string, unknown> | null;
     updatedAt?: Date;
     createdAt?: Date;
     unblockDescriptor?: { owner: { userId: string } | "board"; action: string } | null;
@@ -193,6 +194,7 @@ describeEmbeddedPostgres("attention service", () => {
       originId: input.originId ?? null,
       originFingerprint: input.originFingerprint ?? "default",
       executionState: input.executionState ?? null,
+      executionPolicy: input.executionPolicy ?? null,
       unblockDescriptor: input.unblockDescriptor ?? null,
       blockedTransitionAt: input.blockedTransitionAt ?? null,
       harnessKind: input.harnessKind ?? null,
@@ -333,7 +335,8 @@ describeEmbeddedPostgres("attention service", () => {
       identifier: "ATN-6",
       title: "Human review",
       status: "in_review",
-      executionState: pendingUserExecutionState(),
+      executionState: { ...pendingUserExecutionState(), returnAssignee: { type: "agent", agentId: workerId }, changesRequestedCount: 2 },
+      executionPolicy: { mode: "normal", commentRequired: true, stages: [], maxReviewRounds: 5 },
       updatedAt: new Date("2026-07-09T12:06:00.000Z"),
     });
     await insertIssue({
@@ -688,11 +691,20 @@ describeEmbeddedPostgres("attention service", () => {
         metadata: expect.objectContaining({
           reviewAttentionState: "stalled",
           reviewPolicy: "human_only",
+          reviewCase: "stalled",
+          changesRequestedCount: 0,
         }),
       }),
       decisionVerbs: expect.arrayContaining([
         expect.objectContaining({ id: "choose_review_path", label: "Choose review path" }),
       ]),
+    });
+    // The command center reads these four fields to label a review and show its round.
+    expect(feed.items.find((item) => item.sourceKind === "review" && item.subject.title === "Human review")?.subject.metadata).toMatchObject({
+      reviewCase: "person_reviewer",
+      changesRequestedCount: 2,
+      maxReviewRounds: 5,
+      returnAgentId: workerId,
     });
     expect(feed.items.find((item) => item.sourceKind === "failed_run")?.detail).toMatchObject({
       kind: "failed_run",

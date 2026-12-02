@@ -1,44 +1,70 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar } from "lucide-react";
-import type { AttentionItem, CompactIssue } from "@paperclipai/shared";
+import type { CompactIssue, HeartbeatRun } from "@paperclipai/shared";
 import type { TranscriptEntry } from "../adapters";
+import { activityApi } from "../api/activity";
 import { agentsApi } from "../api/agents";
 import { attentionApi } from "../api/attention";
 import { heartbeatsApi } from "../api/heartbeats";
 import { issuesApi } from "../api/issues";
-import { CommandCenterView } from "../components/command-center/CommandCenterView";
+import { CommandCenterView, type Level } from "../components/command-center/CommandCenterView";
 import { detectHandoff, type Handoff, type RunEnd, type Spots } from "../components/command-center/handoff";
-import { agentSpots, type CcLine, type CommandCenterData } from "../components/command-center/model";
+import { useLeftAt } from "../components/command-center/left-at";
+import { agentSpots, pinnedTaskIds, DAY_ACTIONS, DAY_ACTIVITY_LIMIT, localDay, startOfDay, type CcLine, type CcPastRun, type CommandCenterData } from "../components/command-center/model";
+import type { CloseUpActions } from "../components/command-center/NeedCard";
 import { EmptyState } from "../components/EmptyState";
 import { useLiveRunTranscripts } from "../components/transcript/useLiveRunTranscripts";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useCompany } from "../context/CompanyContext";
+import { useSearchParams } from "../lib/router";
 import { queryKeys } from "../lib/queryKeys";
 
 /*
- * /command-center: the live map of tasks and agents (WPO-84). Reads only what the UI already fetches:
- * the company issue list, live runs, agents, and the attention feed (board decision cards = "Needs you").
+ * /command-center: the live map of tasks and agents. Reads only what the UI already fetches: the company
+ * issue list (with blockers), live runs, agents, and the whole attention feed (Needs you, failed runs).
  * Issue and run events refresh it through LiveUpdatesProvider; the attention feed polls.
+ * Today's activity rows (send-backs, cards asked and answered: `DAY_ACTIONS` since midnight, at most
+ * `DAY_ACTIVITY_LIMIT` rows), for the header's since line and the day view; and, only while a Close-up or the
+ * day view is open, the company's run list (for "Earlier today" and failed runs). These two reads are big, so
+ * their keys sit under "command-center", outside the prefixes LiveUpdatesProvider clears on every activity and
+ * run event: each runs at most once per `DAY_POLL_MS`. The activity read also runs after a card or decision
+ * answer made here (`actions.refreshDay`), the run list after a Retry (`actions.retry`). An approval answer
+ * re-reads neither: it logs only `approval.*` rows, which the day view does not list. A steer is a comment,
+ * which neither read lists. A task with a need or a failed run stays on the map (`pinnedTaskIds`) even when it
+ * is done before today or cancelled. On a review card: the task's comments.
+ * The Close-up's answer, steer, and Retry call the API through `actions`.
+ * The level and the open task live in the URL: `?z=overview|tasks|close|day&o=<identifier>`.
+ * The "Since you left" time is kept per device (`useLeftAt`).
  */
 
 const ISSUE_LIMIT = 500;
 const TRANSCRIPT_POLL_MS = 15_000;
 const TRANSCRIPT_READ_BYTES = 64_000;
 const TRANSCRIPT_CHUNKS = 40;
-const WAITING_SOURCES = new Set(["issue_thread_interaction", "approval", "decision"]);
+const LEVELS = new Set<Level>(["overview", "tasks", "close", "day"]);
+const DAY_POLL_MS = 60_000;
+const PAST_RUN_LIMIT = 1000;
+const iso = (d: string | Date | null | undefined) => (d ? new Date(d).toISOString() : null);
+const FINISHED = new Set(["succeeded", "failed", "timed_out", "cancelled"]);
 
-const centralDay = (d: string | number | Date) => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+/** Finished runs as the Close-up's "Earlier today" reads them. */
+function toPast(runs: HeartbeatRun[]): CcPastRun[] {
+  return runs.filter((r) => FINISHED.has(r.status) && r.finishedAt).map((r) => {
+    const issueId = (r.contextSnapshot as Record<string, unknown> | null)?.issueId;
+    return { id: r.id, agentId: r.agentId, issueId: typeof issueId === "string" ? issueId : null, status: r.status, startedAt: iso(r.startedAt), finishedAt: iso(r.finishedAt) };
+  });
+}
 
-/** Open tasks, tasks done today, and the parents they hang under. */
-function pickTasks(issues: CompactIssue[], now: number): CompactIssue[] {
-  const today = centralDay(now);
+/** Open tasks, tasks done today, and the `pin`ned ones (a need or failed run is on them), each with its parents. */
+function pickTasks(issues: CompactIssue[], now: number, pin: Set<string>): CompactIssue[] {
+  const today = localDay(now);
   const byId = new Map(issues.map((i) => [i.id, i]));
   const keep = new Map<string, CompactIssue>();
   for (const i of issues) {
     const open = i.status !== "done" && i.status !== "cancelled";
-    const doneToday = i.status === "done" && i.completedAt && centralDay(i.completedAt) === today;
-    if (!open && !doneToday) continue;
+    const doneToday = i.status === "done" && i.completedAt && localDay(new Date(i.completedAt).getTime()) === today;
+    if (!open && !doneToday && !pin.has(i.id)) continue;
     for (let cur: CompactIssue | undefined = i; cur && !keep.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) keep.set(cur.id, cur);
   }
   return [...keep.values()];
@@ -52,22 +78,17 @@ function shortInput(input: unknown): string {
   return typeof input === "string" ? input : "";
 }
 
-/** A transcript as the short lines the map shows: thoughts, tool calls, and the first line of each output. */
+/** A transcript as the short lines the page shows: thoughts, tool calls, the first line of each output, and what you typed. */
 function toLines(entries: TranscriptEntry[]): CcLine[] {
   const lines: CcLine[] = [];
   for (const e of entries) {
     if ((e.kind === "assistant" || e.kind === "thinking") && e.text.trim()) lines.push({ kind: "thought", text: e.text.trim().split("\n")[0]! });
+    else if (e.kind === "user" && e.text.trim()) lines.push({ kind: "you", text: e.text.trim().split("\n")[0]! });
     else if (e.kind === "tool_call") lines.push({ kind: "tool", text: `${e.name} ${shortInput(e.input)}`.trim() });
     else if (e.kind === "tool_result" && e.content.trim()) lines.push({ kind: "out", text: e.content.trim().split("\n")[0]! });
     else if (e.kind === "stdout" && e.text.trim()) lines.push({ kind: "out", text: e.text.trim().split("\n")[0]! });
   }
   return lines;
-}
-
-function questionOf(item: AttentionItem): string {
-  const d = item.detail;
-  const text = d && ("promptExcerpt" in d ? d.promptExcerpt : "firstQuestionText" in d ? d.firstQuestionText : "summaryExcerpt" in d ? d.summaryExcerpt : null);
-  return text || item.subject.title || item.whyNow;
 }
 
 export function CommandCenter() {
@@ -83,7 +104,7 @@ export function CommandCenter() {
 
   const issues = useQuery({
     queryKey: [...queryKeys.issues.list(companyId!), "command-center"],
-    queryFn: () => issuesApi.listCompact(companyId!, { limit: ISSUE_LIMIT }),
+    queryFn: () => issuesApi.listCompact(companyId!, { limit: ISSUE_LIMIT, includeBlockedBy: true }),
     enabled: !!companyId,
   });
   const liveRuns = useQuery({
@@ -103,6 +124,27 @@ export function CommandCenter() {
     refetchInterval: 30_000,
   });
 
+  // The level and the open task, in the URL so back, forward, and links work.
+  const [params, setParams] = useSearchParams();
+  const z = params.get("z") as Level | null;
+  const level: Level = z && LEVELS.has(z) ? z : "overview";
+  const pastRuns = useQuery({
+    queryKey: ["command-center", companyId, "past-runs"],
+    queryFn: ({ signal }) => heartbeatsApi.list(companyId!, undefined, PAST_RUN_LIMIT, { summary: true, signal }),
+    enabled: !!companyId && (level === "close" || level === "day"),
+    staleTime: DAY_POLL_MS,
+    refetchInterval: DAY_POLL_MS,
+  });
+  const leftAt = useLeftAt(companyId ?? null);
+  const dayStart = startOfDay(now);
+  const activity = useQuery({
+    queryKey: ["command-center", companyId, "day-activity", dayStart],
+    queryFn: ({ signal }) => activityApi.list(companyId!, { since: new Date(dayStart).toISOString(), actions: DAY_ACTIONS, limit: DAY_ACTIVITY_LIMIT }, { signal }),
+    enabled: !!companyId,
+    staleTime: DAY_POLL_MS,
+    refetchInterval: DAY_POLL_MS,
+  });
+
   const running = useMemo(() => (liveRuns.data ?? []).filter((r) => r.status === "running"), [liveRuns.data]);
   const { transcriptByRun } = useLiveRunTranscripts({
     runs: running,
@@ -113,31 +155,70 @@ export function CommandCenter() {
   });
 
   // The day only matters for "done today", so the task set rebuilds once a day, not every tick.
-  const today = centralDay(now);
+  const today = localDay(now);
   const data = useMemo<CommandCenterData>(() => {
-    const tasks = pickTasks(issues.data ?? [], Date.now()).map((i) => ({
+    const pin = pinnedTaskIds(attention.data?.items ?? [], running.map((r) => ({ issueId: r.issueId ?? null })));
+    const tasks = pickTasks(issues.data ?? [], Date.now(), pin).map((i) => ({
       id: i.id,
       identifier: i.identifier ?? i.id.slice(0, 8),
       title: i.title,
       status: i.status,
       parentId: i.parentId,
-      blockedById: i.blockedBy?.[0]?.id ?? i.blockerAttention?.directBlockerIssueId ?? null,
+      blockedByIds: (i.blockedBy ?? []).map((b) => b.id),
       assigneeAgentId: i.assigneeAgentId,
-      completedAt: i.completedAt ? new Date(i.completedAt).toISOString() : null,
+      updatedAt: iso(i.updatedAt) ?? "",
+      completedAt: iso(i.completedAt),
     }));
-    const onMap = new Set(tasks.map((t) => t.id));
-    const waiting = (attention.data?.items ?? []).flatMap((item) => {
-      const issueId = item.relatedIssue?.id ?? (item.subject.kind === "issue" ? item.subject.id : null);
-      return WAITING_SOURCES.has(item.sourceKind) && issueId && onMap.has(issueId) ? [{ issueId, question: questionOf(item), askedAt: item.createdAt }] : [];
-    });
     return {
       tasks,
-      agents: (agents.data ?? []).filter((a) => a.status !== "terminated").map((a) => ({ id: a.id, name: a.name, appearance: a.appearance ?? null })),
-      runs: running.map((r) => ({ id: r.id, agentId: r.agentId, issueId: r.issueId ?? null, startedAt: r.startedAt, lines: toLines(transcriptByRun.get(r.id) ?? []) })),
-      waiting: waiting.filter((w, n) => waiting.findIndex((x) => x.issueId === w.issueId) === n),
+      agents: (agents.data ?? []).filter((a) => a.status !== "terminated").map((a) => ({ id: a.id, name: a.name, appearance: a.appearance ?? null, icon: a.icon ?? null })),
+      runs: running.map((r) => ({
+        id: r.id, agentId: r.agentId, issueId: r.issueId ?? null, startedAt: r.startedAt,
+        lastEventAt: r.lastEventAt ?? null, lastOutputAt: r.lastOutputAt ?? null,
+        lines: toLines(transcriptByRun.get(r.id) ?? []),
+      })),
+      attention: attention.data?.items ?? [],
+      past: toPast(pastRuns.data ?? []),
+      activity: activity.data?.map((a) => ({
+        id: a.id, action: a.action, actorType: a.actorType, actorId: a.actorId, entityId: a.entityId,
+        createdAt: iso(a.createdAt) ?? "", details: a.details,
+      })),
+      activityCut: (activity.data?.length ?? 0) >= DAY_ACTIVITY_LIMIT,
+      activityFailed: activity.isError && !activity.data,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [issues.data, agents.data, attention.data, running, transcriptByRun, today]);
+  }, [issues.data, agents.data, attention.data, running, transcriptByRun, pastRuns.data, activity.data, activity.isError, today]);
+
+  const queryClient = useQueryClient();
+  const agentMap = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
+  const actions = useMemo<CloseUpActions>(() => ({
+    companyId: companyId ?? "",
+    agentMap,
+    steer: async (issueId, body) => { await issuesApi.addComment(issueId, body); },
+    retry: async (agentId, runId) => {
+      await agentsApi.retryFailedRun(agentId, runId, companyId!);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.attention(companyId!) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.liveRuns(companyId!) });
+      void queryClient.invalidateQueries({ queryKey: ["command-center", companyId, "past-runs"] });
+    },
+    refreshDay: () => { void queryClient.invalidateQueries({ queryKey: ["command-center", companyId, "day-activity"] }); },
+    lastAgentComment: async (issueId) => {
+      const c = (await issuesApi.listComments(issueId, { order: "desc", limit: 50 })).find((x) => x.authorAgentId);
+      return c ? { agentId: c.authorAgentId ?? null, body: c.body } : null;
+    },
+  }), [companyId, agentMap, queryClient]);
+
+  // A task on the map goes in the URL by identifier; anything else a dock row opens (a task off the map, a card
+  // or run with no task) goes by its id, as the Close-up looks it up.
+  const o = params.get("o");
+  const openId = o ? data.tasks.find((t) => t.identifier === o || t.id === o)?.id ?? o : null;
+  const onNavigate = (next: Level, id: string | null) => {
+    const p = new URLSearchParams(params);
+    p.set("z", next);
+    const ident = id ? data.tasks.find((t) => t.id === id)?.identifier ?? id : null;
+    if (ident) p.set("o", ident); else p.delete("o");
+    setParams(p);
+  };
 
   // Hand-off: compare where agents stand now with the last snapshot. Newest banner only.
   const ready = issues.isSuccess && liveRuns.isSuccess && agents.isSuccess;
@@ -146,6 +227,12 @@ export function CommandCenter() {
   const prevSpots = useRef<Spots | null>(null);
   const lastEnd = useRef<RunEnd | null>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
+  // Another company starts with no snapshot, so its first load is never read as a hand-off. Runs before the check below.
+  useEffect(() => {
+    prevSpots.current = null;
+    lastEnd.current = null;
+    setHandoff(null);
+  }, [companyId]);
   useEffect(() => {
     if (!ready) return;
     if (prevSpots.current) {
@@ -158,9 +245,10 @@ export function CommandCenter() {
   }, [ready, spotsKey]);
 
   if (!companyId) return <EmptyState icon={Radar} message="Select an organization to open the Command center." />;
+  // From md up, <main> scrolls inside a fixed-height column, so the page fills it. On a phone the page flows with the document.
   return (
-    <div className="-m-4 h-[calc(100%+2rem)] md:-m-6 md:h-[calc(100%+3rem)]">
-      <CommandCenterView data={data} now={now} handoff={handoff} />
+    <div className="-m-4 md:-m-6 md:h-[calc(100%+3rem)]">
+      <CommandCenterView data={data} now={now} leftAt={leftAt} level={level} openId={openId} onNavigate={onNavigate} handoff={handoff} actions={actions} />
     </div>
   );
 }

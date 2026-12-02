@@ -45,6 +45,7 @@ import type {
   AttentionWorkspaceRef,
   IssueThreadInteractionEffectiveResolverPolicySource,
   IssueThreadInteractionResolverPolicyProvenance,
+  IssueExecutionPolicy,
   IssueReviewPolicy,
 } from "@paperclipai/shared";
 import { badRequest } from "../errors.js";
@@ -56,7 +57,7 @@ import {
   issueService,
 } from "./issues.js";
 import { executionIssueCondition } from "./issue-visibility.js";
-import { parseIssueExecutionState } from "./issue-execution-policy.js";
+import { parseIssueExecutionState, resolveMaxReviewRounds } from "./issue-execution-policy.js";
 import { isProspectiveBlockedTransition } from "./routable-blocked.js";
 import { evaluateAgentInvokability, type AgentOrgRow } from "./agent-invokability.js";
 import { canonicalizeStoredResolverPolicy } from "./issue-thread-interaction-resolution.js";
@@ -1581,6 +1582,7 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
           assigneeAgentId: issues.assigneeAgentId,
           assigneeUserId: issues.assigneeUserId,
           executionState: issues.executionState,
+          executionPolicy: issues.executionPolicy,
           createdAt: issues.createdAt,
           updatedAt: issues.updatedAt,
         })
@@ -1622,7 +1624,31 @@ export function attentionService(db: Db, serviceOptions: AttentionServiceOptions
         // it is resolved in-row with the three review verbs (PAP-16080 §4.4).
         // Covered reviews still deep-link — their real action lives elsewhere
         // (the pending interaction/approval card, a monitor, a live run).
-        const reviewSubject = issueSubject(prefix, issue);
+        const baseReviewSubject = issueSubject(prefix, issue);
+        // reviewCase names which of the four entry cases made this item, in the
+        // same order as whyNow, so UIs never parse whyNow text. The command
+        // center labels Gate 1 / Review / Stalled review from it, and shows
+        // the round (changesRequestedCount, of maxReviewRounds: the policy's
+        // limit or the server default) and the waiting agent (returnAgentId).
+        const reviewCase = stalled
+          ? "stalled"
+          : pendingApprovalId
+            ? "approval"
+            : hasHumanParticipant
+              ? "person_reviewer"
+              : "person_assignee";
+        const reviewSubject = {
+          ...baseReviewSubject,
+          metadata: {
+            ...baseReviewSubject.metadata,
+            reviewCase,
+            changesRequestedCount: state?.changesRequestedCount ?? 0,
+            // The stored policy is read as is (it was checked when saved), so one bad row cannot fail the feed.
+            maxReviewRounds: resolveMaxReviewRounds(review.executionPolicy as IssueExecutionPolicy | null),
+            // While a person reviews, assigneeAgentId is null; this is the agent that waits.
+            returnAgentId: state?.returnAssignee?.agentId ?? null,
+          },
+        };
         add(createItem({
           companyId,
           sourceKind: "review",
