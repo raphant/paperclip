@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar } from "lucide-react";
-import type { CompactIssue, HeartbeatRun } from "@paperclipai/shared";
+import type { HeartbeatRun } from "@paperclipai/shared";
 import type { TranscriptEntry } from "../adapters";
 import { activityApi } from "../api/activity";
 import { agentsApi } from "../api/agents";
@@ -11,7 +11,7 @@ import { issuesApi } from "../api/issues";
 import { CommandCenterView, type Level } from "../components/command-center/CommandCenterView";
 import { detectHandoff, type Handoff, type RunEnd, type Spots } from "../components/command-center/handoff";
 import { useLeftAt } from "../components/command-center/left-at";
-import { agentSpots, pinnedTaskIds, DAY_ACTIONS, DAY_ACTIVITY_LIMIT, localDay, startOfDay, type CcLine, type CcPastRun, type CommandCenterData } from "../components/command-center/model";
+import { agentSpots, pickTasks, pinnedTaskIds, DAY_ACTIONS, DAY_ACTIVITY_LIMIT, localDay, startOfDay, type CcLine, type CcPastRun, type CommandCenterData } from "../components/command-center/model";
 import type { CloseUpActions } from "../components/command-center/NeedCard";
 import { EmptyState } from "../components/EmptyState";
 import { useLiveRunTranscripts } from "../components/transcript/useLiveRunTranscripts";
@@ -22,7 +22,8 @@ import { queryKeys } from "../lib/queryKeys";
 
 /*
  * /command-center: the live map of tasks and agents. Reads only what the UI already fetches: the company
- * issue list (with blockers), live runs, agents, and the whole attention feed (Needs you, failed runs).
+ * issue list (with blockers; the newest `ISSUE_LIMIT`, plus every open task in a second read, so an old open
+ * task is never missed), live runs, agents, and the whole attention feed (Needs you, failed runs).
  * Issue and run events refresh it through LiveUpdatesProvider; the attention feed polls.
  * Today's activity rows (send-backs, cards asked and answered: `DAY_ACTIONS` since midnight, at most
  * `DAY_ACTIVITY_LIMIT` rows), for the header's since line and the day view; and, only while a Close-up or the
@@ -39,6 +40,10 @@ import { queryKeys } from "../lib/queryKeys";
  */
 
 const ISSUE_LIMIT = 500;
+/** Every open status, for the second issue read: the first is capped and can miss old open tasks. */
+const OPEN_STATUSES = "backlog,todo,in_progress,in_review,blocked";
+/** The server's list cap (`ISSUE_LIST_MAX_LIMIT`). */
+const OPEN_LIMIT = 1000;
 const TRANSCRIPT_POLL_MS = 15_000;
 const TRANSCRIPT_READ_BYTES = 64_000;
 const TRANSCRIPT_CHUNKS = 40;
@@ -54,20 +59,6 @@ function toPast(runs: HeartbeatRun[]): CcPastRun[] {
     const issueId = (r.contextSnapshot as Record<string, unknown> | null)?.issueId;
     return { id: r.id, agentId: r.agentId, issueId: typeof issueId === "string" ? issueId : null, status: r.status, startedAt: iso(r.startedAt), finishedAt: iso(r.finishedAt) };
   });
-}
-
-/** Open tasks, tasks done today, and the `pin`ned ones (a need or failed run is on them), each with its parents. */
-function pickTasks(issues: CompactIssue[], now: number, pin: Set<string>): CompactIssue[] {
-  const today = localDay(now);
-  const byId = new Map(issues.map((i) => [i.id, i]));
-  const keep = new Map<string, CompactIssue>();
-  for (const i of issues) {
-    const open = i.status !== "done" && i.status !== "cancelled";
-    const doneToday = i.status === "done" && i.completedAt && localDay(new Date(i.completedAt).getTime()) === today;
-    if (!open && !doneToday && !pin.has(i.id)) continue;
-    for (let cur: CompactIssue | undefined = i; cur && !keep.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) keep.set(cur.id, cur);
-  }
-  return [...keep.values()];
 }
 
 function shortInput(input: unknown): string {
@@ -107,6 +98,17 @@ export function CommandCenter() {
     queryFn: () => issuesApi.listCompact(companyId!, { limit: ISSUE_LIMIT, includeBlockedBy: true }),
     enabled: !!companyId,
   });
+  const openIssues = useQuery({
+    queryKey: [...queryKeys.issues.list(companyId!), "command-center-open"],
+    queryFn: () => issuesApi.listCompact(companyId!, { status: OPEN_STATUSES, limit: OPEN_LIMIT, includeBlockedBy: true }),
+    enabled: !!companyId,
+  });
+  // Both reads, one row per task: the open read fills in open tasks the capped read missed.
+  const allIssues = useMemo(() => {
+    const byId = new Map((issues.data ?? []).map((i) => [i.id, i]));
+    for (const i of openIssues.data ?? []) byId.set(i.id, i);
+    return [...byId.values()];
+  }, [issues.data, openIssues.data]);
   const liveRuns = useQuery({
     queryKey: queryKeys.liveRuns(companyId!),
     queryFn: () => heartbeatsApi.liveRunsForCompany(companyId!),
@@ -158,7 +160,7 @@ export function CommandCenter() {
   const today = localDay(now);
   const data = useMemo<CommandCenterData>(() => {
     const pin = pinnedTaskIds(attention.data?.items ?? [], running.map((r) => ({ issueId: r.issueId ?? null })));
-    const tasks = pickTasks(issues.data ?? [], Date.now(), pin).map((i) => ({
+    const tasks = pickTasks(allIssues, Date.now(), pin).map((i) => ({
       id: i.id,
       identifier: i.identifier ?? i.id.slice(0, 8),
       title: i.title,
@@ -187,7 +189,7 @@ export function CommandCenter() {
       activityFailed: activity.isError && !activity.data,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [issues.data, agents.data, attention.data, running, transcriptByRun, pastRuns.data, activity.data, activity.isError, today]);
+  }, [allIssues, agents.data, attention.data, running, transcriptByRun, pastRuns.data, activity.data, activity.isError, today]);
 
   const queryClient = useQueryClient();
   const agentMap = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
@@ -221,7 +223,7 @@ export function CommandCenter() {
   };
 
   // Hand-off: compare where agents stand now with the last snapshot. Newest banner only.
-  const ready = issues.isSuccess && liveRuns.isSuccess && agents.isSuccess;
+  const ready = issues.isSuccess && openIssues.isSuccess && liveRuns.isSuccess && agents.isSuccess;
   const spots = useMemo(() => agentSpots(data), [data]);
   const spotsKey = JSON.stringify(spots);
   const prevSpots = useRef<Spots | null>(null);

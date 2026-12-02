@@ -312,6 +312,32 @@ export function agentSpots(data: CommandCenterData): Spots {
   return spots;
 }
 
+/** The fields `pickTasks` reads: a compact issue from the list, or a test row. */
+export type PickRow = { id: string; status: string; parentId: string | null; completedAt: Date | string | null };
+
+/**
+ * The tasks the map shows. A tree is on the map when any task in it is open, was done today, or is `pin`ned
+ * (a need or failed run is on it). Each such task comes with its parents, and every done task under a kept
+ * task comes too, at any depth and whatever day it was done, so a ring shows all its done children and
+ * "n of m done" is right. A cancelled task, and what is under it, shows only when pinned. Used by the page.
+ */
+export function pickTasks<T extends PickRow>(issues: T[], now: number, pin: Set<string>): T[] {
+  const today = localDay(now);
+  const byId = new Map(issues.map((i) => [i.id, i]));
+  const keep = new Map<string, T>();
+  for (const i of issues) {
+    const open = i.status !== "done" && i.status !== "cancelled";
+    const doneToday = i.status === "done" && i.completedAt && localDay(new Date(i.completedAt).getTime()) === today;
+    if (!open && !doneToday && !pin.has(i.id)) continue;
+    for (let cur: T | undefined = i; cur && !keep.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) keep.set(cur.id, cur);
+  }
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const i of issues) if (i.status === "done" && !keep.has(i.id) && i.parentId && keep.has(i.parentId)) { keep.set(i.id, i); grew = true; }
+  }
+  return [...keep.values()];
+}
+
 // ---------------------------------------------------------------- clusters and the Overview grid
 
 export type Cluster = { root: CcTask; kids: CcTask[] };
@@ -370,7 +396,8 @@ export function columnsFor(width: number): number {
  * fixed height that scroll, lone tasks under them.
  * `phone` is the window's width test, not the map's (mock `innerWidth <= 860`); it defaults to the map's width.
  * Children sit on a 270° arc with the foot of the ring left free for the caption; each row of cells shares
- * one caption line so captions line up.
+ * one caption line so captions line up. When they do not fit the arc, done dots pack closer and smaller,
+ * so a ring with many done children stays in its cell.
  */
 /** Room (px) left and right of the desktop Overview grid, for the glow of a waiting or live token. */
 const EDGE_PAD = 24;
@@ -406,9 +433,17 @@ export function overviewLayout(input: OverviewInput[], lone: string[], width: nu
     const s = size(c.R), ts = Math.round(32 * s), pr = ts;
     const kids = c.item.kids.map((k) => {
       const d = k.size === "big" ? ts + 18 : Math.round((k.size === "fail" ? 40 : k.size === "done" ? 14 : 30) * s);
-      return { id: k.id, d, w: d + 14 * s };
+      return { id: k.id, d, w: d + 14 * s, done: k.size === "done" };
     });
-    const total = kids.reduce((n, q) => n + q.w, 0);
+    let total = kids.reduce((n, q) => n + q.w, 0);
+    // Many done children: pack their dots closer and smaller (6 px apart, 4 px wide at least) instead of
+    // growing the ring past its cell. Only other children still grow it.
+    const room = 1.5 * Math.PI * c.R, doneW = kids.reduce((n, q) => n + (q.done ? q.w : 0), 0);
+    if (total > room && doneW) {
+      const f = Math.max(0, room - (total - doneW)) / doneW;
+      for (const q of kids) if (q.done) { q.w = Math.max(6, q.w * f); q.d = Math.max(4, Math.min(q.d, Math.round(q.w * 0.6))); }
+      total = kids.reduce((n, q) => n + q.w, 0);
+    }
     const R2 = total ? Math.max(c.R, total / (1.5 * Math.PI)) : c.R;
     let acc = 0, low = pr + 9 + (c.item.needHere ? 28 : 0);
     const spots = kids.map((q) => {

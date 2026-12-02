@@ -7,7 +7,7 @@ import {
   sinceCounts,
   sinceOf,
   startOfDay,
-  cardRows, clusters, earlierToday, isOpenRow, needKey, pinnedTaskIds, stuckKey, taskOfItem, gateOf, headerCounts, minsText, needsOf, overviewLayout, quiet, reviewKind, reviewMax, reviewRound, roundText, spanText, stuckOf, topTask,
+  cardRows, clusters, doneOf, pickTasks, earlierToday, isOpenRow, needKey, pinnedTaskIds, stuckKey, taskOfItem, gateOf, headerCounts, minsText, needsOf, overviewLayout, quiet, reviewKind, reviewMax, reviewRound, roundText, spanText, stuckOf, topTask,
   taskState, PAST_ROWS, type CcPastRun, type CommandCenterData, type OverviewInput,
 } from "./model";
 
@@ -75,6 +75,19 @@ describe("overviewLayout", () => {
       if (Math.abs(a.y - b.y) < 1) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(44);
     }
     expect(out.lone).toHaveLength(lone.length);
+  });
+
+  it.each([[1440, 838], [390, 700]])("keeps a ring of 35 done children inside its cell at %ipx, dots apart", (w, h) => {
+    const many: OverviewInput[] = [0, 1].map((r) => ({ id: `R-${r}`, needHere: false, kids: Array.from({ length: 35 }, (_, i) => ({ id: `R-${r}-${i}`, size: "done" as const })) }));
+    const out = overviewLayout(many, [], w, h);
+    for (const c of out.clusters) {
+      for (const k of c.kids) {
+        expect(k.d).toBeGreaterThanOrEqual(4);
+        expect(k.x - k.d / 2).toBeGreaterThanOrEqual(c.x);
+        expect(k.x + k.d / 2).toBeLessThanOrEqual(c.x + c.w);
+      }
+      for (const [i, a] of c.kids.entries()) for (const b of c.kids.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual((a.d + b.d) / 2);
+    }
   });
 });
 
@@ -305,5 +318,41 @@ describe("dayRows and sinceCounts", () => {
     const empty = { ...FIXTURE, tasks: TASKS.filter((x) => x.status !== "done"), past: [], activity: [] };
     expect(dayRows(empty, FIXTURE_NOW)).toEqual([]);
     expect(sinceCounts([], null, FIXTURE_NOW, empty)).toMatchObject({ done: 0, sentBack: 0, cut: false });
+  });
+});
+
+describe("pickTasks", () => {
+  // Midday, so the test reads the same in any time zone.
+  const now = Date.parse("2026-03-10T12:00:00Z");
+  const yesterday = "2026-03-09T12:00:00Z", lastWeek = "2026-03-03T12:00:00Z";
+  const row = (id: string, status: string, parentId: string | null, completedAt: string | null = null) => ({ id, status, parentId, completedAt });
+  const asTasks = (rows: ReturnType<typeof row>[]) => rows.map((r) => ({ ...r, identifier: r.id, title: r.id, blockedByIds: [], assigneeAgentId: null, updatedAt: null }));
+
+  it("keeps every done child of an open top-level task, whatever day it was done", () => {
+    const rows = [
+      row("T-1", "in_review", null),
+      row("T-2", "done", "T-1", yesterday),
+      row("T-3", "done", "T-1", lastWeek),
+      row("T-4", "done", "T-3", lastWeek),
+      row("T-5", "cancelled", "T-1"),
+    ];
+    const kept = pickTasks(rows, now, new Set());
+    expect(kept.map((r) => r.id).sort()).toEqual(["T-1", "T-2", "T-3", "T-4"]);
+    const { tickets, lone } = clusters(asTasks(kept));
+    expect(lone).toEqual([]);
+    expect(tickets).toHaveLength(1);
+    expect(doneOf(tickets[0]!)).toEqual({ done: 3, all: 3 });
+  });
+
+  it("leaves out a tree with nothing open, nothing done today, and nothing pinned", () => {
+    const rows = [row("T-1", "done", null, lastWeek), row("T-2", "done", "T-1", lastWeek), row("T-3", "todo", null)];
+    expect(pickTasks(rows, now, new Set()).map((r) => r.id)).toEqual(["T-3"]);
+    expect(pickTasks(rows, now, new Set(["T-2"])).map((r) => r.id).sort()).toEqual(["T-1", "T-2", "T-3"]);
+  });
+
+  it("keeps a cancelled child, and what is under it, only when pinned", () => {
+    const rows = [row("T-1", "todo", null), row("T-2", "cancelled", "T-1"), row("T-3", "done", "T-2", lastWeek)];
+    expect(pickTasks(rows, now, new Set()).map((r) => r.id)).toEqual(["T-1"]);
+    expect(pickTasks(rows, now, new Set(["T-2"])).map((r) => r.id).sort()).toEqual(["T-1", "T-2", "T-3"]);
   });
 });
