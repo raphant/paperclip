@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObj
 import { resolveAgentAppearance, type CharacterState } from "@paperclipai/shared";
 import { cn } from "@/lib/utils";
 import { characterSlot } from "@/lib/agent-character-slot";
-import { AgentAvatar, avatarSizeClasses, type AgentAvatarProps } from "./AgentAvatar";
+import { agentIconMaskUrl } from "@/lib/agent-icons";
+import { AgentAvatar, avatarSizeClasses, useAgentIcon, type AgentAvatarProps } from "./AgentAvatar";
 import type { createCharacter } from "@paperclipai/shared/cliplab/runtime";
 
 type Player = ReturnType<typeof createCharacter>;
@@ -14,13 +15,16 @@ export interface AgentCharacterProps extends Omit<AgentAvatarProps, "pose"> {
   followCursor?: boolean;
   followRotation?: boolean;
 }
-export function AgentCharacter({ agent, appearance, size = 256, state = "idle", muted = false, motion = "auto", trackingRegion, trackingScope = "region", followCursor = true, followRotation = true, className, label, name }: AgentCharacterProps) {
+/** The animated face of an agent. An agent with a role icon (`useAgentIcon`) gets its still role icon instead, with no animation. */
+export function AgentCharacter({ agent, appearance, size = 256, state = "idle", muted = false, motion = "auto", trackingRegion, trackingScope = "region", followCursor = true, followRotation = true, className, label, name, icon: iconProp }: AgentCharacterProps) {
+  const icon = useAgentIcon(agent, iconProp);
+  const roleIcon = agentIconMaskUrl(icon) != null;
   const identity = useMemo(() => resolveAgentAppearance(appearance ?? agent?.appearance, agent?.id), [appearance, agent?.appearance, agent?.id]);
   const root = useRef<HTMLSpanElement>(null), host = useRef<HTMLSpanElement>(null), player = useRef<Player | null>(null);
   const slotId = useRef(Symbol("agent-character"));
   const owner = useSyncExternalStore(characterSlot.subscribe, characterSlot.getSnapshot, () => null);
   const [visible, setVisible] = useState(false), [reduced, setReduced] = useState(true), [failed, setFailed] = useState(false), [ready, setReady] = useState(false);
-  const active = visible && !reduced && !failed && motion === "auto" && state !== "rest";
+  const active = visible && !reduced && !failed && !roleIcon && motion === "auto" && state !== "rest";
   useEffect(() => {
     if (typeof matchMedia !== "function" || typeof IntersectionObserver !== "function") return;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -57,7 +61,7 @@ export function AgentCharacter({ agent, appearance, size = 256, state = "idle", 
   }, [identity, muted, state, ready]);
   return <span ref={root} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}
     className={cn("relative inline-block shrink-0", avatarSizeClasses[size], className)}>
-    <AgentAvatar agent={agent} appearance={identity} size={size < 256 ? 256 : size} name={name} pose={state} muted={muted} className={cn("size-full", ready && "invisible")} />
+    <AgentAvatar agent={agent} appearance={identity} size={size < 256 ? 256 : size} name={name} icon={icon} pose={state} muted={muted} className={cn("size-full", ready && "invisible")} />
     <span ref={host} className="absolute inset-0" />
   </span>;
 }

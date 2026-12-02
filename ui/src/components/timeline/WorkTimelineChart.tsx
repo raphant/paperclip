@@ -1,4 +1,6 @@
 import { agentAvatarUrl } from "@/lib/agent-avatar-url";
+import { agentIconMaskUrl } from "@/lib/agent-icons";
+import { AgentAvatar, useAgentIcon } from "../AgentAvatar";
 import { resolveAgentAppearance } from "@paperclipai/shared";
 /**
  * Work Timeline — custom-SVG Gantt (board-locked Direction C, PAP-12422).
@@ -168,7 +170,7 @@ function svgFragmentId(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, "-");
 }
 
-/** An SVG avatar glyph: agents use their configured sidebar icon, humans use their avatar image. */
+/** An SVG avatar glyph: agents use their role icon or face, humans use their avatar image. */
 function ActorGlyph({
   actor,
   cx,
@@ -182,9 +184,17 @@ function ActorGlyph({
   r: number;
   clipId: string;
 }) {
+  const agentId = actor.type === "agent" ? actor.id.replace(/^agent:/, "") : undefined;
+  const icon = useAgentIcon(agentId ? { id: agentId } : null, undefined);
   if (actor.type === "agent") {
     const size = r > 10 ? 24 : 16;
-    const appearance = resolveAgentAppearance(actor.appearance, actor.id.replace(/^agent:/, ""));
+    const appearance = resolveAgentAppearance(actor.appearance, agentId);
+    // An agent with a role icon draws it like every other AgentAvatar; the rest keep the face image.
+    if (agentIconMaskUrl(icon)) {
+      return <foreignObject data-testid="timeline-agent-icon" x={cx - size / 2} y={cy - size / 2} width={size} height={size}>
+        <AgentAvatar agent={{ id: agentId, appearance }} icon={icon} size={size} />
+      </foreignObject>;
+    }
     return <image data-testid="timeline-agent-icon" href={agentAvatarUrl(appearance, size, 2)}
       x={cx - size / 2} y={cy - size / 2} width={size} height={size} preserveAspectRatio="xMidYMid meet" />;
   }

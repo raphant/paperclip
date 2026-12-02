@@ -63,6 +63,13 @@ describe("agent persona presentation", () => {
     expect(createCharacter).not.toHaveBeenCalled();
     expect(host.querySelectorAll("img")).toHaveLength(2);
   });
+  it("draws an agent's role icon still, with no live character", async () => {
+    await act(async () => root.render(<AgentCharacter agent={{ id: "a1", appearance, icon: "engineer" }} state="working" />));
+    await show();
+    expect(createCharacter).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-agent-role-icon="engineer"]')).not.toBeNull();
+    expect(host.querySelector("img")).toBeNull();
+  });
   it("selects the correct saved draft when the company changes without remounting", async () => {
     let draft!: ReturnType<typeof useAgentAppearanceDraft>;
     function Draft({ company }: { company: string }) { draft = useAgentAppearanceDraft(`${company}:new-agent`); return null; }

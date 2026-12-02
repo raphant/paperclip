@@ -1,11 +1,15 @@
 import { agentAvatarUrl } from "@/lib/agent-avatar-url";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
+import { agentsApi } from "@/api/agents";
+import { useOptionalCompany } from "@/context/CompanyContext";
+import { queryKeys } from "@/lib/queryKeys";
 import { resolveAgentAppearance, type AgentAppearance, type AgentAvatarSize, type CharacterState } from "@paperclipai/shared";
 import { cn } from "@/lib/utils";
 import { agentIconMaskUrl, ObjectIcon } from "@/lib/agent-icons";
 import { deriveInitials } from "./Identity";
 
-export type AvatarAgent = { id?: string; name?: string; appearance?: AgentAppearance | null; avatarUrl?: string | null };
+export type AvatarAgent = { id?: string; name?: string; appearance?: AgentAppearance | null; avatarUrl?: string | null; icon?: string | null };
 export const avatarSizeClasses: Record<AgentAvatarSize, string> = {
   16: "size-4", 20: "size-5", 24: "size-6", 32: "size-8", 40: "size-10", 48: "size-12",
   64: "size-16", 96: "size-24", 128: "size-32", 256: "size-64", 512: "size-128",
@@ -22,12 +26,42 @@ export interface AgentAvatarProps {
   /**
    * The agent's `icon`. When it is one of the 16 role icons, the avatar draws that icon instead of the face, in the
    * agent's palette color made lighter on dark and darker on light, or grey when muted. Any other value, or none,
-   * keeps the face. Only the Command center passes it today.
+   * keeps the face. Callers rarely pass it: by default the avatar takes `agent.icon`, and when the `agent` object has
+   * no `icon` value (a run, a cost row, a mention), it looks the agent up by id in the selected company's
+   * agents list (`useAgentIcon`).
    */
   icon?: string | null;
 }
-export function AgentAvatar({ agent, appearance, size = 24, name, label, pose = "rest", muted = false, className, icon }: AgentAvatarProps) {
+
+let detachedClient: QueryClient | null = null;
+
+/**
+ * The icon to draw for an avatar: the `icon` prop if given, else `agent.icon`, else, when the `agent` object has no
+ * `icon` value, the icon of the agent with that id in the selected company's agents list. The list read uses the
+ * page's cached `queryKeys.agents.list` and fetches only when nothing is cached. Used by AgentAvatar and
+ * AgentCharacter, so every avatar of one agent draws the same picture.
+ */
+export function useAgentIcon(agent: AvatarAgent | null | undefined, icon: string | null | undefined): string | null | undefined {
+  const contextClient = useContext(QueryClientContext);
+  const companyId = useOptionalCompany()?.selectedCompanyId ?? null;
+  const known = icon !== undefined ? icon : agent?.icon;
+  const lookup = known === undefined && !!agent?.id && !!companyId && contextClient != null;
+  const { data: agents } = useQuery(
+    {
+      queryKey: queryKeys.agents.list(companyId ?? ""),
+      queryFn: () => agentsApi.list(companyId!),
+      enabled: lookup,
+      staleTime: Infinity,
+    },
+    contextClient ?? (detachedClient ??= new QueryClient()),
+  );
+  if (!lookup) return known;
+  return agents?.find(a => a.id === agent!.id)?.icon ?? null;
+}
+
+export function AgentAvatar({ agent, appearance, size = 24, name, label, pose = "rest", muted = false, className, icon: iconProp }: AgentAvatarProps) {
   const identity = resolveAgentAppearance(appearance ?? agent?.appearance, agent?.id);
+  const icon = useAgentIcon(agent, iconProp);
   const src = agentAvatarUrl(identity, size, 1, pose, muted);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (agentIconMaskUrl(icon)) {
