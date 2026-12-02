@@ -332,7 +332,7 @@ const DEFINITIONS = validateBuiltInAgentDefinitions([
     defaultInstructions: REFLECTION_COACH_INSTRUCTIONS,
     defaultRole: "general",
     defaultTitle: "Reflection Coach",
-    defaultIcon: "eye",
+    defaultIcon: "reflection-coach",
     defaultPermissions: {
       canCreateAgents: false,
       canCreateSkills: false,
