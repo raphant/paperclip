@@ -609,7 +609,7 @@ describeEmbeddedPostgres("built-in agents", () => {
         name: "Reflection Coach",
         role: "general",
         title: "Reflection Coach",
-        icon: "eye",
+        icon: "reflection-coach",
         adapterType: "codex_local",
         permissions: {
           canCreateAgents: false,
@@ -1123,7 +1123,7 @@ describeEmbeddedPostgres("built-in agents", () => {
       companyId,
       name: "Reflection Coach",
       title: "Reflection Coach",
-      icon: "eye",
+      icon: "reflection-coach",
       reportsTo: root.id,
       adapterType: "codex_local",
       budgetMonthlyCents: 0,
