@@ -149,18 +149,18 @@ impl AcpxProviderDescriptor {
             "claude" => (
                 "claude-sonnet-5",
                 "@agentclientprotocol/claude-agent-acp",
-                "0.107.0",
+                "0.115.0",
                 Some("@anthropic-ai/claude-agent-sdk"),
-                Some("0.3.325"),
+                Some("0.3.337"),
                 "sha256:f766071bfb432f79036ca90c67efc5306373be6b5129a240820d03146d2f4cb9",
             ),
             "codex" => (
                 "gpt-5.6-sol",
                 "@agentclientprotocol/codex-acp",
-                "2.6.0",
+                "2.13.0",
                 Some("@openai/codex"),
-                Some("0.169.0"),
-                "sha256:7bfc39d082a4f54311dad61b4f988615127963af15a4569f2ed05df414ab3659",
+                Some("0.174.0"),
+                "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3",
             ),
             "pi" => return Err(DurableRunnerError::invalid(
                 "ACPX agent pi is not executable through the verified runnerd provider boundary",
@@ -174,8 +174,8 @@ impl AcpxProviderDescriptor {
         if self.kind != "acpx"
             || self.provider != "acpx"
             || self.driver != "acpx_runtime"
-            || self.provider_version != "0.22.0"
-            || self.acpx_version != "0.22.0"
+            || self.provider_version != "0.23.0"
+            || self.acpx_version != "0.23.0"
             || (self.agent != "claude" && self.model != expected.0)
             || self.model.trim().is_empty()
             || self.model.len() > 1024
@@ -914,7 +914,7 @@ impl AcpxCommandExecutor {
                 "status": if resumed { "resumed" } else { "started" },
                 "provider": "acpx",
                 "driver": "acpx_runtime",
-                "providerVersion": "0.22.0",
+                "providerVersion": "0.23.0",
                 "providerSessionId": identity.acpx_record_id,
                 "sessionId": identity.agent_session_id,
                 "processId": process_id,
@@ -1850,29 +1850,29 @@ mod tests {
                 (
                     "claude-sonnet-5",
                     "@agentclientprotocol/claude-agent-acp",
-                    "0.107.0",
+                    "0.115.0",
                     json!("@anthropic-ai/claude-agent-sdk"),
-                    json!("0.3.325"),
+                    json!("0.3.337"),
                     "sha256:f766071bfb432f79036ca90c67efc5306373be6b5129a240820d03146d2f4cb9",
                 )
             } else {
                 (
                     "gpt-5.6-sol",
                     "@agentclientprotocol/codex-acp",
-                    "2.6.0",
+                    "2.13.0",
                     json!("@openai/codex"),
-                    json!("0.169.0"),
-                    "sha256:7bfc39d082a4f54311dad61b4f988615127963af15a4569f2ed05df414ab3659",
+                    json!("0.174.0"),
+                    "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3",
                 )
             };
         json!({
             "kind": "acpx",
             "provider": "acpx",
             "driver": "acpx_runtime",
-            "providerVersion": "0.22.0",
+            "providerVersion": "0.23.0",
             "agent": agent,
             "model": model,
-            "acpxVersion": "0.22.0",
+            "acpxVersion": "0.23.0",
             "agentServerPackage": package,
             "agentServerVersion": version,
             "agentRuntimePackage": runtime_package,

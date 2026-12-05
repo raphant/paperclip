@@ -9184,17 +9184,17 @@ const RUNNERD_BINARY_CONTRACT_VERSION = 2;
 const REMOTE_PROVIDER_PACK_SCHEMA = "paperclip-runner/remote-provider-pack/v1";
 const REMOTE_PROVIDER_PACK_PINS = {
   nodeMinimum: "24.11.0",
-  codex: "0.169.0",
+  codex: "0.174.0",
   opencode: "1.18.32",
-  acpx: "0.22.0",
-  claudeAcp: "0.107.0",
-  codexAcp: "2.6.0",
+  acpx: "0.23.0",
+  claudeAcp: "0.115.0",
+  codexAcp: "2.13.0",
 } as const;
 const REMOTE_PROVIDER_PACK_PROFILE_DIGESTS = {
   claude:
     "sha256:f766071bfb432f79036ca90c67efc5306373be6b5129a240820d03146d2f4cb9",
   codex:
-    "sha256:7bfc39d082a4f54311dad61b4f988615127963af15a4569f2ed05df414ab3659",
+    "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3",
 } as const;
 const REMOTE_PROVIDER_PACK_ARTIFACT_PATHS = {
   nodeCommand: "node_modules/node/bin/node",

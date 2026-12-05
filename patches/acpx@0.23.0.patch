@@ -1,8 +1,7 @@
-diff --git a/dist/client-BqZW_W14.d.ts b/dist/client-BqZW_W14.d.ts
-index 5453d45..bbea52c 100644
---- a/dist/client-BqZW_W14.d.ts
-+++ b/dist/client-BqZW_W14.d.ts
-@@ -122,6 +122,7 @@ declare class AcpClient {
+diff --git a/dist/client-DYQ6teAZ.d.ts b/dist/client-DYQ6teAZ.d.ts
+--- a/dist/client-DYQ6teAZ.d.ts
++++ b/dist/client-DYQ6teAZ.d.ts
+@@ -122,6 +122,7 @@
    private handleInitializeFailure;
    private createTappedStream;
    private sessionMeta;
@@ -10,7 +9,7 @@ index 5453d45..bbea52c 100644
    createSession(cwd?: string, authority?: AcpControlAuthority): Promise<SessionCreateResult>;
    loadSession(sessionId: string, cwd?: string): Promise<SessionLoadResult>;
    loadSessionWithOptions(sessionId: string, cwd?: string, options?: LoadSessionOptions): Promise<SessionLoadResult>;
-@@ -159,6 +160,8 @@ declare class AcpClient {
+@@ -159,6 +160,8 @@
    private endAgentStdin;
    private signalAgentAndDescendants;
    private detachAgentHandles;
@@ -19,11 +18,10 @@ index 5453d45..bbea52c 100644
    private getConnection;
    private log;
    private captureStartupStderr;
-diff --git a/dist/ipc-CQUNQ8QQ.js b/dist/ipc-CQUNQ8QQ.js
-index d59afc5..d7de880 100644
---- a/dist/ipc-CQUNQ8QQ.js
-+++ b/dist/ipc-CQUNQ8QQ.js
-@@ -1312,6 +1312,7 @@ function serializeSessionRecordForDisk(record) {
+diff --git a/dist/ipc-CyhxsuDZ.js b/dist/ipc-CyhxsuDZ.js
+--- a/dist/ipc-CyhxsuDZ.js
++++ b/dist/ipc-CyhxsuDZ.js
+@@ -1344,6 +1344,7 @@
  		last_agent_disconnect_reason: record.lastAgentDisconnectReason,
  		protocol_version: record.protocolVersion,
  		agent_capabilities: record.agentCapabilities,
@@ -31,7 +29,7 @@ index d59afc5..d7de880 100644
  		title: record.title,
  		messages: record.messages,
  		updated_at: record.updated_at,
-@@ -1703,6 +1704,7 @@ function assignParsedSessionOptions(state, raw) {
+@@ -1735,6 +1736,7 @@
  	const parsedSessionOptions = {};
  	if (typeof sessionOptions.model === "string") parsedSessionOptions.model = sessionOptions.model;
  	if (isStringArray(sessionOptions.allowed_tools)) parsedSessionOptions.allowed_tools = [...sessionOptions.allowed_tools];
@@ -39,7 +37,7 @@ index d59afc5..d7de880 100644
  	if (isPositiveInteger$1(sessionOptions.max_turns)) parsedSessionOptions.max_turns = sessionOptions.max_turns;
  	assignSessionOptionSystemPrompt(parsedSessionOptions, sessionOptions.system_prompt);
  	const env = parseStringMap(sessionOptions.env);
-@@ -1834,6 +1836,7 @@ function parseSessionRecord(raw) {
+@@ -1866,6 +1868,7 @@
  		lastAgentDisconnectReason: optionals.lastAgentDisconnectReason,
  		protocolVersion: typeof record.protocol_version === "number" ? record.protocol_version : void 0,
  		agentCapabilities: asRecord$2(record.agent_capabilities),
@@ -47,7 +45,7 @@ index d59afc5..d7de880 100644
  		title: conversation.title,
  		messages: conversation.messages,
  		updated_at: conversation.updated_at,
-@@ -3895,6 +3898,10 @@ function parseSessionOptions(value) {
+@@ -3932,6 +3935,10 @@
  	const sessionOptions = {};
  	if (!assignSessionModel(sessionOptions, record.model)) return null;
  	if (!assignSessionAllowedTools(sessionOptions, record.allowedTools)) return null;
@@ -58,11 +56,10 @@ index d59afc5..d7de880 100644
  	if (!assignSessionMaxTurns(sessionOptions, record.maxTurns)) return null;
  	if (!assignSessionSystemPrompt(sessionOptions, record.systemPrompt)) return null;
  	if (!assignSessionEnv(sessionOptions, record.env)) return null;
-diff --git a/dist/queue-owner-runtime-ucHvXJ33.js b/dist/queue-owner-runtime-ucHvXJ33.js
-index dc63642..03cfedd 100644
---- a/dist/queue-owner-runtime-ucHvXJ33.js
-+++ b/dist/queue-owner-runtime-ucHvXJ33.js
-@@ -1422,9 +1422,19 @@ function promotePrefixedAuthEnvironment(env) {
+diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIOqwtV0.js
+--- a/dist/queue-owner-runtime-gIOqwtV0.js
++++ b/dist/queue-owner-runtime-gIOqwtV0.js
+@@ -1429,9 +1429,19 @@
  function validateAgentProcessEnv(agentProcessEnv) {
  	for (const [key, value] of Object.entries(agentProcessEnv ?? {})) if (typeof value !== "string" || key.includes("=") || key.includes("\0") || value.includes("\0")) throw new Error("Invalid agentProcessEnv: environment entries cannot contain NUL or names with '='");
  }
@@ -84,7 +81,7 @@ index dc63642..03cfedd 100644
  	const protectedAuthEnvKeys = promotePrefixedAuthEnvironment(env);
  	if (authCredentials) for (const [methodId, credential] of Object.entries(authCredentials)) {
  		addAuthCredentialEnvKeys(protectedAuthEnvKeys, methodId, credential);
-@@ -1474,10 +1484,10 @@ function resolveConfiguredAuthCredential(methodId, authCredentials) {
+@@ -1481,10 +1491,10 @@
  	const configCredentials = authCredentials ?? {};
  	return configCredentials[methodId] ?? configCredentials[toEnvToken(methodId)];
  }
@@ -97,7 +94,7 @@ index dc63642..03cfedd 100644
  		stdio: [
  			"pipe",
  			"pipe",
-@@ -1554,10 +1564,13 @@ function resolveClientCapabilities(params) {
+@@ -1561,10 +1571,13 @@
  			...params.elicitationModes.includes("url") ? { url: {} } : {}
  		} } : {}
  	};
@@ -113,7 +110,7 @@ index dc63642..03cfedd 100644
  	};
  }
  // src/acp/command-probe.ts
-@@ -2741,9 +2754,21 @@ var AcpClient = class {
+@@ -2757,9 +2770,21 @@
  			this.lastAgentExit = void 0;
  			this.lastKnownPid = startedProcess.pid;
  		}
@@ -135,7 +132,7 @@ index dc63642..03cfedd 100644
  			if (!this.options.verbose) return;
  			process.stderr.write(chunk);
  		});
-@@ -2796,7 +2821,7 @@ var AcpClient = class {
+@@ -2812,7 +2837,7 @@
  		const configuredCommand = resolveAgentCommandParts(this.options.agentCommand, this.options.agentArgv);
  		const resolvedBuiltInLaunch = resolveBuiltInAgentLaunch(this.options.agentCommand);
  		const spawnCommand = resolvedBuiltInLaunch?.command ?? configuredCommand.command;
@@ -144,7 +141,7 @@ index dc63642..03cfedd 100644
  		const commandContext = {
  			env: spawnOptions.env,
  			readOutput: async (command, args, timeoutMs, diagnostic = false) => {
-@@ -2876,10 +2901,10 @@ var AcpClient = class {
+@@ -2892,10 +2917,10 @@
  		assertControlAuthority(authority);
  		let spawnedChild;
  		try {
@@ -159,7 +156,7 @@ index dc63642..03cfedd 100644
  			await waitForSpawn(spawnedChild);
  		} catch (error) {
  			const spawnError = new AgentSpawnError(this.options.agentCommand, error, {
-@@ -3076,6 +3101,15 @@ var AcpClient = class {
+@@ -3092,6 +3117,15 @@
  		const { command, args } = resolveAgentCommandParts(this.options.agentCommand, this.options.agentArgv);
  		return buildClaudeCodeOptionsMeta(this.options.sessionOptions, isClaudeAcpCommand(command, args));
  	}
@@ -175,7 +172,7 @@ index dc63642..03cfedd 100644
  	async createSession(cwd = this.options.cwd, authority) {
  		assertControlAuthority(authority);
  		const connection = this.getConnection();
-@@ -3084,11 +3118,7 @@ var AcpClient = class {
+@@ -3100,11 +3134,7 @@
  		const sessionCwd = await resolveAgentSessionCwd(cwd, this.options.agentCommand);
  		let result;
  		try {
@@ -188,7 +185,7 @@ index dc63642..03cfedd 100644
  			result = claudeAcp ? await withTimeout(createPromise, resolveClaudeAcpSessionCreateTimeoutMs()) : await createPromise;
  		} catch (error) {
  			if (claudeAcp && error instanceof TimeoutError) throw new ClaudeAcpSessionCreateTimeoutError(buildClaudeAcpSessionCreateTimeoutMessage(), {
-@@ -3127,9 +3157,7 @@ var AcpClient = class {
+@@ -3143,9 +3173,7 @@
  		try {
  			response = await this.runConnectionRequest(() => connection.agent.request(methods.agent.session.load, {
  				sessionId,
@@ -199,7 +196,7 @@ index dc63642..03cfedd 100644
  			}), options.authority);
  			await this.waitForSessionUpdateDrain(options.replayIdleMs ?? REPLAY_IDLE_MS, options.replayDrainTimeoutMs ?? REPLAY_DRAIN_TIMEOUT_MS);
  		} finally {
-@@ -3146,9 +3174,7 @@ var AcpClient = class {
+@@ -3162,9 +3190,7 @@
  		const sessionCwd = await resolveAgentSessionCwd(cwd, this.options.agentCommand);
  		const response = await this.runConnectionRequest(() => connection.agent.request(methods.agent.session.resume, {
  			sessionId,
@@ -210,10 +207,11 @@ index dc63642..03cfedd 100644
  		}), authority);
  		this.loadedSessionId = sessionId;
  		const result = toReconnectedSessionResult(response);
-@@ -3243,6 +3269,20 @@ var AcpClient = class {
+@@ -3258,6 +3284,20 @@
+ 	throwPromptPermissionFailureIfPresent(sessionId) {
  		const permissionFailure = this.consumePromptPermissionFailure(sessionId);
  		if (permissionFailure) throw permissionFailure;
- 	}
++	}
 +	async requestExtension(method, params, authority) {
 +		const connection = this.getConnection();
 +		return await this.runConnectionRequest(() => connection.agent.request(method, params), authority);
@@ -227,11 +225,10 @@ index dc63642..03cfedd 100644
 +			_meta: { steering: { idleBehavior: "promptRequired" } }
 +		});
 +		if (response?.outcome !== "injected") throw new Error(`The agent did not take the message (${response?.outcome ?? "no answer"}${response?.reason ? `: ${response.reason}` : ""}).`);
-+	}
+ 	}
  	async setSessionMode(sessionId, modeId, authority) {
  		const connection = this.getConnection();
- 		await this.runConnectionRequest(() => connection.agent.request(methods.agent.session.setMode, {
-@@ -3785,6 +3825,7 @@ var AcpClient = class {
+@@ -3801,6 +3841,7 @@
  	attachAgentLifecycleObservers(child, startedProcess, exitNotificationBarrier) {
  		this.attachProcessExitObserver(child, startedProcess, exitNotificationBarrier, (exitCode, signal) => {
  			this.handleAgentDisconnect(child, "process_exit", exitCode, signal);
@@ -239,7 +236,7 @@ index dc63642..03cfedd 100644
  			this.terminateAgentProcess(child);
  		});
  		child.once("close", (exitCode, signal) => {
-@@ -4406,6 +4447,7 @@ function cloneSessionOptions(options) {
+@@ -4441,6 +4482,7 @@
  	return {
  		model: options.model,
  		allowed_tools: options.allowed_tools ? [...options.allowed_tools] : void 0,
@@ -247,7 +244,7 @@ index dc63642..03cfedd 100644
  		max_turns: options.max_turns,
  		...options.system_prompt !== void 0 ? { system_prompt: cloneSystemPromptOption(options.system_prompt) } : {},
  		...options.env !== void 0 ? { env: { ...options.env } } : {}
-@@ -4658,6 +4700,7 @@ function mergeSessionOptions(preferred, fallback) {
+@@ -4693,6 +4735,7 @@
  	const merged = { ...fallback };
  	assignDefinedOption(merged, "model", preferred?.model);
  	assignDefinedOption(merged, "allowedTools", preferred?.allowedTools);
@@ -255,7 +252,7 @@ index dc63642..03cfedd 100644
  	assignDefinedOption(merged, "maxTurns", preferred?.maxTurns);
  	assignDefinedOption(merged, "systemPrompt", preferred?.systemPrompt);
  	assignDefinedOption(merged, "env", mergeEnvRecords(fallback?.env, preferred?.env));
-@@ -4695,7 +4738,8 @@ function sessionOptionsFromRecord(record) {
+@@ -4730,7 +4773,8 @@
  	if (!stored) return;
  	const sessionOptions = {};
  	assignDefinedOption(sessionOptions, "model", nonEmptyString(stored.model));
@@ -265,7 +262,7 @@ index dc63642..03cfedd 100644
  	assignDefinedOption(sessionOptions, "maxTurns", storedMaxTurns(stored.max_turns));
  	assignDefinedOption(sessionOptions, "systemPrompt", normalizeSystemPromptOption(stored.system_prompt));
  	assignDefinedOption(sessionOptions, "env", storedEnvRecord(stored.env));
-@@ -4705,6 +4749,7 @@ function persistedSessionOptions(options) {
+@@ -4740,6 +4784,7 @@
  	const next = {
  		model: nonEmptyString(options.model),
  		allowed_tools: Array.isArray(options.allowedTools) ? [...options.allowedTools] : void 0,
@@ -273,7 +270,7 @@ index dc63642..03cfedd 100644
  		max_turns: typeof options.maxTurns === "number" ? options.maxTurns : void 0,
  		system_prompt: normalizeSystemPromptOption(options.systemPrompt),
  		env: storedEnvRecord(options.env)
-@@ -4712,7 +4757,7 @@ function persistedSessionOptions(options) {
+@@ -4747,7 +4792,7 @@
  	return hasPersistedSessionOptions(next) ? next : void 0;
  }
  function hasPersistedSessionOptions(options) {
@@ -282,7 +279,7 @@ index dc63642..03cfedd 100644
  }
  function storedEnvRecord(value) {
  	if (value === null || typeof value !== "object" || Array.isArray(value)) return;
-@@ -4742,7 +4787,7 @@ function appendedSystemPrompt(value) {
+@@ -4777,7 +4822,7 @@
  function nonEmptyPromptText(value) {
  	return typeof value === "string" && value.length > 0 ? value : void 0;
  }
@@ -291,7 +288,7 @@ index dc63642..03cfedd 100644
  	return Array.isArray(value) && value.every((item) => typeof item === "string") ? [...value] : void 0;
  }
  function storedMaxTurns(value) {
-@@ -6734,6 +6779,27 @@ function promptRequestAuthority(lifetime, authority) {
+@@ -6770,6 +6815,27 @@
  		assertActive: () => assertControlAuthority(authority)
  	};
  }
@@ -319,7 +316,7 @@ index dc63642..03cfedd 100644
  async function runPromptTurn(params) {
  	let settledResponse;
  	const lifetime = new AbortController();
-@@ -6748,6 +6814,19 @@ async function runPromptTurn(params) {
+@@ -6784,6 +6850,19 @@
  			idleMs: SESSION_REPLY_IDLE_MS,
  			timeoutMs: SESSION_REPLY_DRAIN_TIMEOUT_MS
  		}).catch(() => {});
@@ -340,21 +337,20 @@ index dc63642..03cfedd 100644
  		return {
  			stopReason: response.stopReason,
 diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
-index 861fc88..229153e 100644
 --- a/dist/runtime.d.ts
 +++ b/dist/runtime.d.ts
 @@ -1,8 +1,9 @@
 +import { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
  import { AcpAgentInspection, AcpAgentInspectionOptions, AcpAgentRegistry, AcpInspectableAgentRegistry, DEFAULT_AGENT_NAME, createAgentRegistry } from "./agent-registry.js";
- import { C as PermissionMode, D as PromptInput, E as SessionRecord, S as NonInteractivePermissionPolicy, _ as AcpProcessLifecycle, a as AcpElicitationHandler, b as AuthPolicy, c as AcpElicitationResponse, d as AcpPermissionDecision, f as AcpPermissionHandler, g as AcpProcessLaunchScope, h as AcpProcessLaunch, i as AcpElicitationContext, l as AcpJsonRpcMessage, m as AcpProcessExit, n as SystemPromptOption, o as AcpElicitationMode, p as AcpPermissionRequest, s as AcpElicitationRequest, t as SessionAgentOptions, u as AcpMessageDirection, v as AcpProcessSpawnFailure, w as PermissionPolicy, x as McpServer$1, y as AcpProcessStarted } from "./session-options-D9KL7-d8.js";
- import { n as AcpControlAuthority, t as AcpClient } from "./client-BqZW_W14.js";
- import { z } from "zod";
+ import { n as AcpControlAuthority, t as AcpClient } from "./client-DYQ6teAZ.js";
+ import { C as PermissionMode, D as PromptInput, E as SessionRecord, S as NonInteractivePermissionPolicy, _ as AcpProcessLifecycle, a as AcpElicitationHandler, b as AuthPolicy, c as AcpElicitationResponse, d as AcpPermissionDecision, f as AcpPermissionHandler, g as AcpProcessLaunchScope, h as AcpProcessLaunch, i as AcpElicitationContext, l as AcpJsonRpcMessage, m as AcpProcessExit, n as SystemPromptOption, o as AcpElicitationMode, p as AcpPermissionRequest, s as AcpElicitationRequest, t as SessionAgentOptions, u as AcpMessageDirection, v as AcpProcessSpawnFailure, w as PermissionPolicy, x as McpServer$1, y as AcpProcessStarted } from "./session-options-BT1yzeZ6.js";
+ import "zod";
 -import { SetSessionConfigOptionResponse, ToolCallContent, ToolCallLocation, ToolKind } from "@agentclientprotocol/sdk";
 +import { SessionNotification, SetSessionConfigOptionResponse, ToolCallContent, ToolCallLocation, ToolKind } from "@agentclientprotocol/sdk";
  export declare const REQUESTED_MODEL_UNSUPPORTED_ERROR_CODE: "ACP_MODEL_UNSUPPORTED";
  type RequestedModelUnsupportedErrorCode = typeof REQUESTED_MODEL_UNSUPPORTED_ERROR_CODE;
  export declare const REQUESTED_MODEL_UNSUPPORTED_REASONS: readonly ["missing-capability", "unadvertised-model"];
-@@ -76,12 +77,12 @@ type AcpRuntimeEnsureInput = {
+@@ -76,12 +77,12 @@
    resumeSessionId?: string;
    cwd?: string;
    /**
@@ -373,7 +369,7 @@ index 861fc88..229153e 100644
     */
    sessionOptions?: SessionAgentOptions;
  };
-@@ -98,6 +99,7 @@ type AcpRuntimeTurnAttachment = {
+@@ -98,6 +99,7 @@
   * A throwing assertActive rejects admission without aborting the signal.
   */
  type AcpRuntimeTurnInput = AcpControlAuthority & {
@@ -381,7 +377,7 @@ index 861fc88..229153e 100644
    handle: AcpRuntimeHandle;
    text: string;
    attachments?: AcpRuntimeTurnAttachment[];
-@@ -267,6 +269,10 @@ type AcpRuntimeEvent = {
+@@ -267,6 +269,10 @@
     * Replace the displayed plan when present, including clearing it for [].
     */
    entries?: AcpRuntimePlanEntry[];
@@ -392,7 +388,7 @@ index 861fc88..229153e 100644
  } | {
    type: "tool_call";
    text: string;
-@@ -337,6 +343,8 @@ interface AcpRuntimeTurn {
+@@ -337,6 +343,8 @@
    }): Promise<void>;
  }
  interface AcpRuntime {
@@ -401,7 +397,7 @@ index 861fc88..229153e 100644
    /** Passively replays and follows recorded turns when the backend supports a shared journal. */
    watchSession?(input: {
      handle: AcpRuntimeHandle;
-@@ -407,6 +415,35 @@ type AcpRuntimeSessionContext = {
+@@ -407,6 +415,35 @@
  };
  type AcpRuntimeSessionPermissions = Partial<Pick<AcpRuntimeOptions, "permissionMode" | "nonInteractivePermissions" | "permissionPolicy" | "onPermissionRequest">>;
  type AcpRuntimeOptions = {
@@ -438,10 +434,9 @@ index 861fc88..229153e 100644
    /** Trusted child-only environment, snapshotted at construction and never persisted. */
    agentProcessEnv?: Record<string, string>;
 diff --git a/dist/runtime.js b/dist/runtime.js
-index 006b80c..6d340fb 100644
 --- a/dist/runtime.js
 +++ b/dist/runtime.js
-@@ -112,7 +112,7 @@ function planUpdateEvent(payload) {
+@@ -112,7 +112,7 @@
  	const raw = payload.entries;
  	const entries = normalizePlanEntries(raw);
  	if (Array.isArray(raw) && raw.length === 0) return {
@@ -450,7 +445,7 @@ index 006b80c..6d340fb 100644
  		text: "plan updated",
  		tag: "plan",
  		entries: []
-@@ -120,7 +120,7 @@ function planUpdateEvent(payload) {
+@@ -120,7 +120,7 @@
  	const text = planStatusText(payload) ?? (entries.length > 0 ? `plan: ${entries[0]?.content}` : null);
  	if (!text) return null;
  	return {
@@ -459,7 +454,7 @@ index 006b80c..6d340fb 100644
  		text,
  		tag: "plan",
  		...entries.length > 0 ? { entries } : {}
-@@ -433,6 +433,20 @@ function availableCommandsUpdateEvent(payload) {
+@@ -433,6 +433,20 @@
  		availableCommands
  	};
  }
@@ -480,7 +475,7 @@ index 006b80c..6d340fb 100644
  function normalizeUsageCost(value) {
  	if (!isRecord(value)) return;
  	const amount = asOptionalFiniteNumber(value.amount);
-@@ -950,6 +964,13 @@ var AcpRuntimeManager = class {
+@@ -950,6 +964,13 @@
  			agentProcessEnv: this.options.agentProcessEnv,
  			agentProcessEnvAllow: this.options.agentProcessEnvAllow,
  			agentProcessEnvBlock: this.options.agentProcessEnvBlock,
@@ -494,7 +489,7 @@ index 006b80c..6d340fb 100644
  			processLifecycle: {
  				...options.processLifecycle,
  				onBeforeSpawn: async (launch) => {
-@@ -1077,6 +1098,7 @@ var AcpRuntimeManager = class {
+@@ -1077,6 +1098,7 @@
  		await this.options.sessionStore.save(record);
  	}
  	routeOwnedSessionUpdate(owner, notification) {
@@ -502,7 +497,7 @@ index 006b80c..6d340fb 100644
  		const active = owner.activeTurn;
  		if (active) {
  			const { task, turn } = active;
-@@ -1104,6 +1126,9 @@ var AcpRuntimeManager = class {
+@@ -1104,6 +1126,9 @@
  		owner.checkpoint.request();
  	}
  	routeOwnedClientOperation(owner, operation) {
@@ -512,7 +507,7 @@ index 006b80c..6d340fb 100644
  		const active = owner.activeTurn;
  		if (!active) return;
  		const { task, turn } = active;
-@@ -1322,6 +1347,8 @@ var AcpRuntimeManager = class {
+@@ -1322,6 +1347,8 @@
  		record.closedAt = void 0;
  		record.protocolVersion = owner.client.initializeResult?.protocolVersion;
  		record.agentCapabilities = owner.client.initializeResult?.agentCapabilities;
@@ -521,7 +516,7 @@ index 006b80c..6d340fb 100644
  		applyLifecycleSnapshotToRecord(record, owner.client.getAgentLifecycleSnapshot());
  	}
  	async ensureSession(input) {
-@@ -1528,6 +1555,8 @@ var AcpRuntimeManager = class {
+@@ -1528,6 +1555,8 @@
  		this.closingActiveRecords.delete(record.acpxRecordId);
  		record.protocolVersion = client.initializeResult?.protocolVersion;
  		record.agentCapabilities = client.initializeResult?.agentCapabilities;
@@ -530,7 +525,7 @@ index 006b80c..6d340fb 100644
  		this.attachIdleProjection(owner, record);
  		applyConfigOptionsToRecord(record, session.sessionResult);
  		const modelApplication = await applyRequestedModelIfAdvertised({
-@@ -1671,6 +1700,7 @@ var AcpRuntimeManager = class {
+@@ -1671,6 +1700,7 @@
  			client: turn.client,
  			sessionId,
  			prompt: task.promptInput,
@@ -538,7 +533,7 @@ index 006b80c..6d340fb 100644
  			timeoutMs: task.input.timeoutMs ?? this.options.timeoutMs,
  			conversation: turn.conversation,
  			promptMessageId: turn.promptMessageId,
-@@ -1818,6 +1848,11 @@ var AcpRuntimeManager = class {
+@@ -1818,6 +1848,11 @@
  		return {
  			hasActivePrompt: () => turn.client.hasActivePrompt(),
  			requestCancelActivePrompt: async () => await this.requestRuntimeTurnCancel(task, turn),
@@ -550,7 +545,7 @@ index 006b80c..6d340fb 100644
  			setSessionMode: async (modeId, authority) => {
  				await this.waitForRuntimeControlSession(task, turn);
  				await turn.client.setSessionMode(turn.activeSessionId, modeId, authority);
-@@ -1934,6 +1969,8 @@ var AcpRuntimeManager = class {
+@@ -1935,6 +1970,8 @@
  		reconcileAgentSessionId(turn.record, turn.record.agentSessionId);
  		turn.record.protocolVersion = turn.client.initializeResult?.protocolVersion;
  		turn.record.agentCapabilities = turn.client.initializeResult?.agentCapabilities;
@@ -559,10 +554,11 @@ index 006b80c..6d340fb 100644
  	}
  	handleRuntimeTurnFailure(task, error) {
  		if (!task.input.signal?.aborted || error !== task.input.signal.reason) return this.failRuntimeTurn(task, error);
-@@ -2100,6 +2137,22 @@ var AcpRuntimeManager = class {
+@@ -2100,6 +2137,22 @@
+ 			key,
  			resolve: (connectedRecord) => resolveSupportedConfigOptionId(connectedRecord, key)
  		} }, authority);
- 	}
++	}
 +	async requestExtension(input) {
 +		const recordId = input.handle.acpxRecordId ?? input.handle.sessionKey;
 +		return await this.withManagerLock(this.runtimeOperationLocks, recordId, async () => {
@@ -578,11 +574,10 @@ index 006b80c..6d340fb 100644
 +		const controller = this.activeControllers.get(handle.acpxRecordId ?? handle.sessionKey);
 +		if (!controller?.steerActivePrompt) throw new Error("No running turn to steer.");
 +		await controller.steerActivePrompt(text);
-+	}
+ 	}
  	async cancel(handle) {
  		await this.activeControllers.get(handle.acpxRecordId ?? handle.sessionKey)?.requestCancelActivePrompt();
- 	}
-@@ -2712,6 +2765,7 @@ var AcpxRuntime = class {
+@@ -2722,6 +2775,7 @@
  		const turnPromise = this.getManager().then((manager) => manager.startTurn({
  			handle,
  			text: input.text,
@@ -590,7 +585,7 @@ index 006b80c..6d340fb 100644
  			attachments: input.attachments,
  			mode: input.mode,
  			sessionMode: state.mode,
-@@ -2747,6 +2801,7 @@ var AcpxRuntime = class {
+@@ -2759,6 +2813,7 @@
  		yield* (await this.getManager()).runTurn({
  			handle,
  			text: input.text,
@@ -598,7 +593,7 @@ index 006b80c..6d340fb 100644
  			attachments: input.attachments,
  			mode: input.mode,
  			sessionMode: state.mode,
-@@ -2779,10 +2834,22 @@ var AcpxRuntime = class {
+@@ -2791,9 +2846,21 @@
  		const { handle, state } = this.resolveManagerHandle(input.handle);
  		return await (await this.getManager()).setConfigOption(handle, input.key, input.value, state.mode, input);
  	}
@@ -613,25 +608,23 @@ index 006b80c..6d340fb 100644
  	async cancel(input) {
  		const { handle } = this.resolveManagerHandle(input.handle);
  		await (await this.getManager()).cancel(handle);
- 	}
++	}
 +	async steer(input) {
 +		const { handle } = this.resolveManagerHandle(input.handle);
 +		await (await this.getManager()).steer(handle, input.text);
-+	}
+ 	}
  	async prepareFreshSession(input) {
  		const { handle } = this.resolveManagerHandle(input.handle);
- 		await (await this.getManager()).prepareFreshSession(handle);
-diff --git a/dist/session-options-D9KL7-d8.d.ts b/dist/session-options-D9KL7-d8.d.ts
-index d6d04c0..00e81fd 100644
---- a/dist/session-options-D9KL7-d8.d.ts
-+++ b/dist/session-options-D9KL7-d8.d.ts
+diff --git a/dist/session-options-BT1yzeZ6.d.ts b/dist/session-options-BT1yzeZ6.d.ts
+--- a/dist/session-options-BT1yzeZ6.d.ts
++++ b/dist/session-options-BT1yzeZ6.d.ts
 @@ -1,4 +1,5 @@
- import { AgentCapabilities, AnyMessage, ContentBlock, CreateElicitationRequest, ElicitationContentValue, JsonRpcId, McpServer, McpServer as McpServer$1, RequestPermissionRequest, SessionConfigOption, SessionNotification, SetSessionConfigOptionResponse, ToolKind } from "@agentclientprotocol/sdk";
+ import { AgentCapabilities, AnyMessage, ContentBlock, CreateElicitationRequest, ElicitationContentValue, JsonRpcId, McpServer, McpServer as McpServer$1, RequestPermissionRequest, SessionConfigOption, SessionNotification as SessionNotification$1, ToolKind } from "@agentclientprotocol/sdk";
 +import { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
  type PromptInput = ContentBlock[];
  type AcpPermissionRequest = {
    sessionId: string;
-@@ -138,6 +139,7 @@ type AcpProcessLifecycle = {
+@@ -138,6 +139,7 @@
    onExit?: (exit: AcpProcessExit) => Promise<void> | void;
  };
  type AcpClientOptions = {
@@ -639,7 +632,7 @@ index d6d04c0..00e81fd 100644
    agentCommand: string;
    agentArgv?: string[];
    /** Trusted child-only environment overlay; never persisted as session options. */
-@@ -166,12 +168,31 @@ type AcpClientOptions = {
+@@ -166,12 +168,31 @@
    sessionOptions?: {
      model?: string;
      allowedTools?: string[];
@@ -670,8 +663,8 @@ index d6d04c0..00e81fd 100644
 +  }) => void;
    onAcpMessage?: (direction: AcpMessageDirection, message: AcpJsonRpcMessage) => void;
    onAcpOutputMessage?: (direction: AcpMessageDirection, message: AcpJsonRpcMessage) => void;
-   onSessionUpdate?: (notification: SessionNotification) => void;
-@@ -282,6 +303,7 @@ type SessionAcpxState = {
+   onSessionUpdate?: (notification: SessionNotification$1) => void;
+@@ -282,6 +303,7 @@
    session_options?: {
      model?: string;
      allowed_tools?: string[];
@@ -679,7 +672,7 @@ index d6d04c0..00e81fd 100644
      max_turns?: number;
      system_prompt?: string | {
        append: string;
-@@ -320,6 +342,7 @@ type SessionRecord = {
+@@ -320,6 +342,7 @@
    lastAgentDisconnectReason?: string;
    protocolVersion?: number;
    agentCapabilities?: AgentCapabilities;
@@ -687,7 +680,7 @@ index d6d04c0..00e81fd 100644
    title?: string | null;
    messages: SessionMessage[];
    updated_at: string;
-@@ -335,6 +358,8 @@ type SystemPromptOption = string | {
+@@ -335,6 +358,8 @@
  type SessionAgentOptions = {
    model?: string;
    allowedTools?: string[];
