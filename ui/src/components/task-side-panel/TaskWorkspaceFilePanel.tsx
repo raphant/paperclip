@@ -48,7 +48,7 @@ export function TaskWorkspaceFilePanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-muted/20">
-      <header className="flex min-w-0 items-start gap-2 border-b border-border bg-card px-3 py-2">
+      <header className="flex shrink-0 min-w-0 items-start gap-2 border-b border-border bg-card px-3 py-2">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium" title={payload.path}>{resource?.title ?? payload.path}</h2>
           <p className="truncate font-mono text-xs text-muted-foreground" title={payload.path}>{payload.path}</p>
@@ -81,7 +81,7 @@ export function TaskWorkspaceFilePanel({
           ) : null}
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="sr-only" aria-live="polite">{announcement}</div>
         <FileViewerBody
           resolveQuery={resourceQuery}

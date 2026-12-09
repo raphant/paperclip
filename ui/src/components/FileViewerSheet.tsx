@@ -181,7 +181,7 @@ function FileViewerStateView({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-start gap-3 p-6 text-sm">
+    <div className="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-auto p-6 text-sm">
       <div className="flex items-start gap-3">
         {icon}
         <div className="flex-1 space-y-1">
@@ -280,7 +280,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
       );
     }
     return (
-      <div className="flex items-center justify-center overflow-auto bg-muted/40 p-4">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/40 p-4">
         <img
           src={dataUrl}
           alt={resource.title}
@@ -303,7 +303,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
       );
     }
     return (
-      <div className="flex flex-1 items-center justify-center overflow-auto bg-black p-4">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black p-4">
         <video
           src={dataUrl}
           controls
@@ -334,7 +334,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
       role="region"
       aria-label={`${resource.title} source`}
       tabIndex={0}
-      className="paperclip-file-viewer-code flex-1 overflow-auto bg-(--code-bg-resolved) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="paperclip-file-viewer-code min-h-0 flex-1 overflow-auto bg-(--code-bg-resolved) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <pre className="m-0 font-mono text-xs leading-5">
         {lines.map((lineText, index) => {
@@ -424,7 +424,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded }: FileCo
           role="region"
           aria-label={`${resource.title} rendered Markdown`}
           tabIndex={0}
-          className="flex-1 overflow-auto bg-background p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="min-h-0 flex-1 overflow-auto bg-background p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           <WorkspaceFileMarkdownBody softBreaks={false}>
             {content.content.data}
