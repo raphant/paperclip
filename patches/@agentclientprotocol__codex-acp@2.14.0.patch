@@ -1,25 +1,7 @@
 diff --git a/dist/index.js b/dist/index.js
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -42315,7 +42315,7 @@
-   static permission(params, isToolApproval, correlatedCallId, nextStandaloneToolCallId) {
-     if (params.mode === "form" || params.mode === "openai/form") {
-       if (correlatedCallId !== void 0) {
--        return { toolCallId: correlatedCallId, kind: "execute", status: "pending" };
-+        return { toolCallId: correlatedCallId, kind: "execute", status: "pending", input: { serverName: params.serverName } };
-       }
-       return {
-         toolCallId: nextStandaloneToolCallId(),
-@@ -42674,7 +42674,7 @@
-     const signal = subagentInteractionSignal(params.threadId, this.cancellationSignal);
-     try {
-       const context = this.createMcpElicitationContext(params);
--      if (this.shouldUseAcpElicitation(params)) {
-+      if (!context.isToolApproval && this.shouldUseAcpElicitation(params)) {
-         const response2 = await withSubagentUserAction(params.threadId, () => this.connection.request(
-           methods.client.elicitation.create,
-           this.buildElicitationRequest(params, context),
-@@ -44962,6 +44962,18 @@
+@@ -38966,6 +38966,18 @@
  var SUPPORTED_GATEWAY_PROTOCOLS = {
    openai: "responses"
  };
@@ -38,7 +20,7 @@ diff --git a/dist/index.js b/dist/index.js
  var CodexAcpClient = class _CodexAcpClient {
    constructor(codexClient, codexConfig, modelProvider, mcpOverAcpToHttp) {
      this.mcpOverAcpToHttp = mcpOverAcpToHttp;
-@@ -45444,6 +45456,7 @@
+@@ -39500,6 +39512,7 @@
      const response = await this.resumeThreadWithInstructions({
        excludeTurns: true,
        config: config2,
@@ -46,7 +28,7 @@ diff --git a/dist/index.js b/dist/index.js
        cwd: request.cwd,
        modelProvider: await this.getResumeModelProvider(),
        threadId: request.sessionId,
-@@ -45497,6 +45510,7 @@
+@@ -39553,6 +39566,7 @@
      const response = await this.resumeThreadWithInstructions({
        excludeTurns: true,
        config: config2,
@@ -54,7 +36,7 @@ diff --git a/dist/index.js b/dist/index.js
        cwd: request.cwd,
        modelProvider: await this.getResumeModelProvider(),
        threadId: request.sessionId,
-@@ -45692,6 +45706,7 @@
+@@ -39749,6 +39763,7 @@
      const { config: config2, skippedMcpServers, defaultPermissionProfileId: _defaultPermissionProfileId, ...permissionProfileMetadata } = await this.createSessionConfig(request.cwd, additionalDirectories, request.mcpServers ?? []);
      const response = await this.codexClient.threadStart({
        config: config2,
@@ -62,21 +44,25 @@ diff --git a/dist/index.js b/dist/index.js
        modelProvider: this.getModelProvider(),
        cwd: request.cwd,
        ...developerInstructions !== void 0 && { developerInstructions }
-@@ -45913,6 +45928,13 @@
+@@ -39967,7 +39982,16 @@
+       baseUrl: activeProvider.baseUrl
+     });
      const overrides = mcpServers.length ? expandConfigTables(this.config, "mcp_servers", "features") : this.config;
-     const mergedConfig = {
-       ...disableUnsupportedSkills(forceGitRootTurnDiffPaths(mergeGatewayConfig(overrides, this.gatewayConfig))),
+-    const mergedConfig = disableUnsupportedSkills(forceGitRootTurnDiffPaths(mergeGatewayConfig(overrides, this.gatewayConfig)));
++    const mergedConfig = {
++      ...disableUnsupportedSkills(forceGitRootTurnDiffPaths(mergeGatewayConfig(overrides, this.gatewayConfig))),
 +      ...(process.env.PAPERCLIP_ACPX_ISOLATED_CONTEXT === "1" ? {
 +        "include_apps_instructions": false,
 +        "features.apps": false,
 +        "features.memory_tool": false,
 +        "skills.include_instructions": true,
 +        "mcp_servers": {}
-+      } : {}),
-       projects: Object.fromEntries(sessionRoots.map((root) => [root, {
-         trust_level: "trusted"
-       }]))
-@@ -45922,10 +45944,10 @@
++      } : {})
++    };
+     const { effectiveConfig, projects, permissionProfileMetadata } = await this.readWorkspaceConfig(projectPath, additionalDirectories);
+     const configWithWorkspaceRoots = mergeSandboxWorkspaceWriteRoots(
+       projects ? { ...mergedConfig, projects } : mergedConfig,
+@@ -39976,10 +40000,10 @@
      if (mcpServers.length === 0) {
        return { config: configWithWorkspaceRoots, skippedMcpServers: [], ...permissionProfileMetadata };
      }
@@ -89,12 +75,12 @@ diff --git a/dist/index.js b/dist/index.js
        const existingNames = this.getConfigMcpServerNames(effectiveConfig, localServers);
        serversToConfigure = requestedServers.filter((mcp) => !existingNames.has(mcp.name));
      }
-@@ -46010,10 +46032,13 @@
+@@ -40093,10 +40117,13 @@
      if (!cwd) {
        return;
      }
--    const skillExtraRoots = additionalRoots.map((root) => path10.join(root, ".agents", "skills"));
-+    const skillExtraRoots = process.env.PAPERCLIP_ACPX_ISOLATED_CONTEXT === "1" ? [] : additionalRoots.map((root) => path10.join(root, ".agents", "skills"));
+-    const skillExtraRoots = additionalRoots.map((root) => path8.join(root, ".agents", "skills"));
++    const skillExtraRoots = process.env.PAPERCLIP_ACPX_ISOLATED_CONTEXT === "1" ? [] : additionalRoots.map((root) => path8.join(root, ".agents", "skills"));
      if (!arraysEqual(this.skillExtraRoots, skillExtraRoots)) {
        await this.codexClient.skillsExtraRootsSet({ extraRoots: skillExtraRoots });
        this.skillExtraRoots = skillExtraRoots;
@@ -104,7 +90,7 @@ diff --git a/dist/index.js b/dist/index.js
      }
    }
    /**
-@@ -46124,7 +46149,7 @@
+@@ -40214,7 +40241,7 @@
        ...permissionProfileId ? {
          permissions: permissionProfileId,
          runtimeWorkspaceRoots: [cwd, ...additionalDirectories]
@@ -113,7 +99,25 @@ diff --git a/dist/index.js b/dist/index.js
        summary: disableSummary ? "none" : "auto",
        effort,
        model: modelId.model,
-@@ -54310,6 +54335,9 @@
+@@ -47366,7 +47393,7 @@
+   static permission(params, isToolApproval, correlatedCallId, nextStandaloneToolCallId) {
+     if (params.mode === "form" || params.mode === "openai/form") {
+       if (correlatedCallId !== void 0) {
+-        return { toolCallId: correlatedCallId, kind: "execute", status: "pending" };
++        return { toolCallId: correlatedCallId, kind: "execute", status: "pending", input: { serverName: params.serverName } };
+       }
+       return {
+         toolCallId: nextStandaloneToolCallId(),
+@@ -47725,7 +47752,7 @@
+     const signal = subagentInteractionSignal(params.threadId, this.cancellationSignal);
+     try {
+       const context = this.createMcpElicitationContext(params);
+-      if (this.shouldUseAcpElicitation(params)) {
++      if (!context.isToolApproval && this.shouldUseAcpElicitation(params)) {
+         const response2 = await withSubagentUserAction(params.threadId, () => this.connection.request(
+           methods.client.elicitation.create,
+           this.buildElicitationRequest(params, context),
+@@ -55987,6 +56014,9 @@
          if (methodRequest.params.action === "set") {
            const objective = methodRequest.params.objective;
            await this.runWithProcessCheck(() => this.codexAcpClient.setGoal(sessionState.sessionId, objective));
@@ -129,9 +133,9 @@ diff --git a/package.json b/package.json
 @@ -69,7 +69,7 @@
    },
    "dependencies": {
-     "@agentclientprotocol/sdk": "~2.12.0",
--    "@openai/codex": "^0.172.0",
-+    "@openai/codex": "0.174.0",
+     "@agentclientprotocol/sdk": "~2.14.0",
+-    "@openai/codex": "^0.176.0",
++    "@openai/codex": "0.177.3",
      "cross-spawn": "^7.0.6",
      "diff": "^9.0.0",
      "open": "^11.0.1",

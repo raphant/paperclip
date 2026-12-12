@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 // Match the admission limit and reserve separate space for qualified modules.
-// The Agent SDK 0.3.337 native Claude is 393-409 MiB depending on the platform.
+// The Agent SDK native Claude was 393-409 MiB at 0.3.337 and is 285-305 MiB at 0.3.346, by platform.
 export const MAX_ACPX_RUNTIME_EXECUTABLE_BYTES = 512 * 1024 * 1024;
 const MAX_PACKAGE_SNAPSHOT_BYTES = 128 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES = MAX_PACKAGE_SNAPSHOT_BYTES + MAX_ACPX_RUNTIME_EXECUTABLE_BYTES;

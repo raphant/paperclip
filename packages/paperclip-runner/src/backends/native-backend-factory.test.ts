@@ -83,7 +83,7 @@ function acpxExecution(
       profile: {
         driverKind: "acpx_runtime",
         protocolVersion: 1,
-        acpxVersion: "0.23.0",
+        acpxVersion: "0.24.0",
         agent,
         agentProfileVersion: 1,
         agentServerPackage:
@@ -93,7 +93,7 @@ function acpxExecution(
               ? "pi-acp"
               : "@agentclientprotocol/claude-agent-acp",
         agentServerVersion:
-          agent === "codex" ? "2.13.0" : agent === "pi" ? "0.0.33" : "0.115.0",
+          agent === "codex" ? "2.14.0" : agent === "pi" ? "0.0.33" : "0.117.1",
         agentRuntimePackage:
           agent === "pi"
             ? "@earendil-works/pi-coding-agent"
@@ -101,10 +101,10 @@ function acpxExecution(
               ? "@openai/codex"
               : "@anthropic-ai/claude-agent-sdk",
         agentRuntimeVersion:
-          agent === "pi" ? "0.84.2" : agent === "codex" ? "0.174.0" : "0.3.337",
+          agent === "pi" ? "0.84.2" : agent === "codex" ? "0.177.3" : "0.3.346",
         commandDigest:
           agent === "codex"
-            ? "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3"
+            ? "sha256:fb33e0588a1cbe4aa77ff3c0fcc7e7d8f31677cdd5e23352a408036eb7d7a107"
             : agent === "pi"
               ? "sha256:8c696f38296d53d0061fa11534570c5ddd951b63532aed30e0f1fcc676dc169f"
               : "sha256:f766071bfb432f79036ca90c67efc5306373be6b5129a240820d03146d2f4cb9",
@@ -435,7 +435,7 @@ describe("native backend factory", () => {
     await expect(backend.descriptor()).resolves.toMatchObject({
       kind: "runner",
       name: "acpx_runtime",
-      version: "0.23.0",
+      version: "0.24.0",
       capabilities: {
         resume: true,
         interruption: true,
@@ -455,7 +455,7 @@ describe("native backend factory", () => {
 
       await expect(backend.descriptor()).resolves.toMatchObject({
         name: "acpx_runtime",
-        version: "0.23.0",
+        version: "0.24.0",
         capabilities: {
           steering: false,
           resume: true,
@@ -482,7 +482,7 @@ describe("native backend factory", () => {
 
       await expect(backend.descriptor()).resolves.toMatchObject({
         name: "acpx_runtime",
-        version: "0.23.0",
+        version: "0.24.0",
       });
     },
   );

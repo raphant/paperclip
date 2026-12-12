@@ -45,13 +45,13 @@ const VERIFIED_PROVIDER_RUNTIME_TARGET_ENV =
 
 const QUALIFIED_CLAUDE_LINUX_X64_RUNTIME = Object.freeze({
   runtimePackageName: "@anthropic-ai/claude-agent-sdk",
-  runtimePackageVersion: "0.3.337",
+  runtimePackageVersion: "0.3.346",
   packageName: "@anthropic-ai/claude-agent-sdk-linux-x64",
-  packageVersion: "0.3.337",
-  dependencyDeclaration: "0.3.337",
+  packageVersion: "0.3.346",
+  dependencyDeclaration: "0.3.346",
   relativeExecutable: "claude",
   executableDigest:
-    "sha256:e102f5752019657477a0f39f9c8eed2bab7bf99e6adbbe4be10f939a8990e282",
+    "sha256:b76dfbed1b73751a5485bb8d44ea15325854909ac82010a77143b6210c220d06",
   environmentVariable: "CLAUDE_CODE_EXECUTABLE",
 });
 
@@ -59,24 +59,24 @@ const QUALIFIED_CLAUDE_DARWIN_RUNTIMES = {
   arm64: Object.freeze({
     ...QUALIFIED_CLAUDE_LINUX_X64_RUNTIME,
     packageName: "@anthropic-ai/claude-agent-sdk-darwin-arm64",
-    executableDigest: "sha256:75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f",
+    executableDigest: "sha256:65f4f3b6c732e4207d2aec33a56242f7d56174de531c76ac7ac5af402dc62136",
   }),
   x64: Object.freeze({
     ...QUALIFIED_CLAUDE_LINUX_X64_RUNTIME,
     packageName: "@anthropic-ai/claude-agent-sdk-darwin-x64",
-    executableDigest: "sha256:c42fbaf51be2563b983cc7ec7926688fa1dc994857c1c550220b0099fcdf4d8f",
+    executableDigest: "sha256:f82a20200d901a49b42fcfba618eabcce33c6f51858f96220ab3c6634bc63fba",
   }),
 };
 
 const QUALIFIED_CODEX_LINUX_X64_RUNTIME = Object.freeze({
   runtimePackageName: "@openai/codex",
-  runtimePackageVersion: "0.174.0",
+  runtimePackageVersion: "0.177.3",
   packageName: "@openai/codex-linux-x64",
-  packageVersion: "0.174.0-linux-x64",
-  dependencyDeclaration: "npm:@openai/codex@0.174.0-linux-x64",
+  packageVersion: "0.177.3-linux-x64",
+  dependencyDeclaration: "npm:@openai/codex@0.177.3-linux-x64",
   relativeExecutable: "vendor/x86_64-unknown-linux-musl/bin/codex",
   executableDigest:
-    "sha256:3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+    "sha256:09896056e5ecc23fa753f5bc300cdde6bf0226f5d09aa2fe9f3e7271bfc72d5e",
   environmentVariable: "CODEX_PATH",
 });
 
@@ -87,14 +87,14 @@ const QUALIFIED_CODEX_LINUX_X64_RUNTIME = Object.freeze({
 const QUALIFIED_CLAUDE_PROVIDER_DEPENDENCIES = Object.freeze([
   Object.freeze({
     packageName: "@agentclientprotocol/sdk",
-    packageVersion: "2.12.0",
-    dependencyDeclaration: "2.12.0",
+    packageVersion: "2.14.0",
+    dependencyDeclaration: "2.14.0",
   }),
   Object.freeze({
     packageName: "@anthropic-ai/claude-agent-sdk",
-    packageVersion: "0.3.337",
-    // The ACP package declares 0.3.333; the workspace pins the resolved SDK to 0.3.337.
-    dependencyDeclaration: "0.3.333",
+    packageVersion: "0.3.346",
+    // The ACP package declares 0.3.341; the workspace pins the resolved SDK to 0.3.346.
+    dependencyDeclaration: "0.3.341",
   }),
   Object.freeze({
     packageName: "diff",

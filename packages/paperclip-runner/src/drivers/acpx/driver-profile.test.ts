@@ -28,7 +28,7 @@ describe("ACPX driver profile", () => {
     expect(acpxDriverDescriptor("claude")).toMatchObject({
       kind: "acpx_runtime",
       displayName: "Claude via ACPX",
-      version: "0.23.0",
+      version: "0.24.0",
       protocolVersion: "acp/v1",
       runtimeContextCapabilities: {
         instructions: "native",

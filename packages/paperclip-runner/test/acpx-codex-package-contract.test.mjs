@@ -16,19 +16,19 @@ const workspace = await readFile(
   "utf8",
 );
 const acpxPatch = await readFile(
-  new URL("../../../patches/acpx@0.23.0.patch", import.meta.url),
+  new URL("../../../patches/acpx@0.24.0.patch", import.meta.url),
   "utf8",
 );
 const codexPatch = await readFile(
   new URL(
-    "../../../patches/@agentclientprotocol__codex-acp@2.13.0.patch",
+    "../../../patches/@agentclientprotocol__codex-acp@2.14.0.patch",
     import.meta.url,
   ),
   "utf8",
 );
 const claudePatch = await readFile(
   new URL(
-    "../../../patches/@agentclientprotocol__claude-agent-acp@0.115.0.patch",
+    "../../../patches/@agentclientprotocol__claude-agent-acp@0.117.1.patch",
     import.meta.url,
   ),
   "utf8",
@@ -57,20 +57,20 @@ const nativeSessionExecutor = await readFile(
 );
 
 test("the runner pins every qualified ACPX production dependency", () => {
-  assert.equal(runnerPackage.dependencies["@openai/codex"], "0.174.0");
+  assert.equal(runnerPackage.dependencies["@openai/codex"], "0.177.3");
   assert.equal(runnerPackage.dependencies["@anthropic-ai/claude-agent-sdk"], undefined);
-  assert.equal(rootPackage.pnpm.overrides["@agentclientprotocol/codex-acp@2.13.0>@openai/codex"], runnerPackage.dependencies["@openai/codex"]);
-  assert.equal(rootPackage.pnpm.overrides["@agentclientprotocol/claude-agent-acp@0.115.0>@anthropic-ai/claude-agent-sdk"], "0.3.337");
+  assert.equal(rootPackage.pnpm.overrides["@agentclientprotocol/codex-acp@2.14.0>@openai/codex"], runnerPackage.dependencies["@openai/codex"]);
+  assert.equal(rootPackage.pnpm.overrides["@agentclientprotocol/claude-agent-acp@0.117.1>@anthropic-ai/claude-agent-sdk"], "0.3.346");
   assert.equal(runnerPackage.optionalDependencies, undefined);
   assert.equal(runnerPackage.dependencies.node, undefined);
-  assert.equal(runnerPackage.dependencies.acpx, "0.23.0");
+  assert.equal(runnerPackage.dependencies.acpx, "0.24.0");
   assert.equal(
     runnerPackage.dependencies["@agentclientprotocol/codex-acp"],
-    "2.13.0",
+    "2.14.0",
   );
   assert.equal(
     runnerPackage.dependencies["@agentclientprotocol/claude-agent-acp"],
-    "0.115.0",
+    "0.117.1",
   );
 });
 
@@ -112,29 +112,29 @@ test("the package exposes only the reviewed runner CLI binaries", () => {
 
 test("old and new pnpm configuration both apply the exact runtime patches", () => {
   assert.equal(
-    rootPackage.pnpm.patchedDependencies["acpx@0.23.0"],
-    "patches/acpx@0.23.0.patch",
+    rootPackage.pnpm.patchedDependencies["acpx@0.24.0"],
+    "patches/acpx@0.24.0.patch",
   );
   assert.equal(
     rootPackage.pnpm.patchedDependencies[
-      "@agentclientprotocol/claude-agent-acp@0.115.0"
+      "@agentclientprotocol/claude-agent-acp@0.117.1"
     ],
-    "patches/@agentclientprotocol__claude-agent-acp@0.115.0.patch",
+    "patches/@agentclientprotocol__claude-agent-acp@0.117.1.patch",
   );
   assert.equal(
     rootPackage.pnpm.patchedDependencies[
-      "@agentclientprotocol/codex-acp@2.13.0"
+      "@agentclientprotocol/codex-acp@2.14.0"
     ],
-    "patches/@agentclientprotocol__codex-acp@2.13.0.patch",
+    "patches/@agentclientprotocol__codex-acp@2.14.0.patch",
   );
-  assert.match(workspace, /acpx@0\.23\.0: patches\/acpx@0\.23\.0\.patch/);
+  assert.match(workspace, /acpx@0\.24\.0: patches\/acpx@0\.24\.0\.patch/);
   assert.match(
     workspace,
-    /codex-acp@2\.13\.0["']: patches\/@agentclientprotocol__codex-acp@2\.13\.0\.patch/,
+    /codex-acp@2\.14\.0["']: patches\/@agentclientprotocol__codex-acp@2\.14\.0\.patch/,
   );
   assert.match(
     workspace,
-    /claude-agent-acp@0\.115\.0["']: patches\/@agentclientprotocol__claude-agent-acp@0\.115\.0\.patch/,
+    /claude-agent-acp@0\.117\.1["']: patches\/@agentclientprotocol__claude-agent-acp@0\.117\.1\.patch/,
   );
   assert.equal(rootPackage.pnpm.patchedDependencies["node@24.11.0"], undefined);
   assert.doesNotMatch(workspace, /node@24\.11\.0:/);
@@ -142,7 +142,7 @@ test("old and new pnpm configuration both apply the exact runtime patches", () =
     providerPackBuilder,
     /copyFileSync\(process\.execPath, stableNodeCommand\)/,
   );
-  assert.match(codexPatch, /\+    "@openai\/codex": "0\.174\.0"/);
+  assert.match(codexPatch, /\+    "@openai\/codex": "0\.177\.3"/);
 });
 
 test("the ACPX patch preserves launch-only state and verified spawning", () => {

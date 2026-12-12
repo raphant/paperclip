@@ -1,4 +1,4 @@
-export const QUALIFIED_ACPX_VERSION = "0.23.0" as const;
+export const QUALIFIED_ACPX_VERSION = "0.24.0" as const;
 export const ACPX_DRIVER_KIND = "acpx_runtime" as const;
 export const ACPX_DRIVER_PROTOCOL_VERSION = 1 as const;
 
@@ -54,9 +54,9 @@ export const QUALIFIED_ACPX_PROFILES: Readonly<
     agent: "claude",
     agentProfileVersion: 1,
     agentServerPackage: "@agentclientprotocol/claude-agent-acp",
-    agentServerVersion: "0.115.0",
+    agentServerVersion: "0.117.1",
     agentRuntimePackage: "@anthropic-ai/claude-agent-sdk",
-    agentRuntimeVersion: "0.3.337",
+    agentRuntimeVersion: "0.3.346",
     commandDigest:
       "sha256:f766071bfb432f79036ca90c67efc5306373be6b5129a240820d03146d2f4cb9",
     qualificationModel: "claude-sonnet-5",
@@ -70,11 +70,11 @@ export const QUALIFIED_ACPX_PROFILES: Readonly<
     agent: "codex",
     agentProfileVersion: 1,
     agentServerPackage: "@agentclientprotocol/codex-acp",
-    agentServerVersion: "2.13.0",
+    agentServerVersion: "2.14.0",
     agentRuntimePackage: "@openai/codex",
-    agentRuntimeVersion: "0.174.0",
+    agentRuntimeVersion: "0.177.3",
     commandDigest:
-      "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3",
+      "sha256:fb33e0588a1cbe4aa77ff3c0fcc7e7d8f31677cdd5e23352a408036eb7d7a107",
     qualificationModel: "gpt-5.6-sol",
     reportedModelId: "gpt-5.6-sol",
     permissionPolicy: "interactive",

@@ -1,6 +1,6 @@
-diff --git a/dist/client-DYQ6teAZ.d.ts b/dist/client-DYQ6teAZ.d.ts
---- a/dist/client-DYQ6teAZ.d.ts
-+++ b/dist/client-DYQ6teAZ.d.ts
+diff --git a/dist/client-DCRA9Jm7.d.ts b/dist/client-DCRA9Jm7.d.ts
+--- a/dist/client-DCRA9Jm7.d.ts
++++ b/dist/client-DCRA9Jm7.d.ts
 @@ -122,6 +122,7 @@
    private handleInitializeFailure;
    private createTappedStream;
@@ -9,7 +9,7 @@ diff --git a/dist/client-DYQ6teAZ.d.ts b/dist/client-DYQ6teAZ.d.ts
    createSession(cwd?: string, authority?: AcpControlAuthority): Promise<SessionCreateResult>;
    loadSession(sessionId: string, cwd?: string): Promise<SessionLoadResult>;
    loadSessionWithOptions(sessionId: string, cwd?: string, options?: LoadSessionOptions): Promise<SessionLoadResult>;
-@@ -159,6 +160,8 @@
+@@ -163,6 +164,8 @@
    private endAgentStdin;
    private signalAgentAndDescendants;
    private detachAgentHandles;
@@ -18,18 +18,18 @@ diff --git a/dist/client-DYQ6teAZ.d.ts b/dist/client-DYQ6teAZ.d.ts
    private getConnection;
    private log;
    private captureStartupStderr;
-diff --git a/dist/ipc-CyhxsuDZ.js b/dist/ipc-CyhxsuDZ.js
---- a/dist/ipc-CyhxsuDZ.js
-+++ b/dist/ipc-CyhxsuDZ.js
-@@ -1344,6 +1344,7 @@
+diff --git a/dist/queue-owner-runtime-CLNlebA9.js b/dist/queue-owner-runtime-CLNlebA9.js
+--- a/dist/queue-owner-runtime-CLNlebA9.js
++++ b/dist/queue-owner-runtime-CLNlebA9.js
+@@ -1437,6 +1437,7 @@
  		last_agent_disconnect_reason: record.lastAgentDisconnectReason,
  		protocol_version: record.protocolVersion,
  		agent_capabilities: record.agentCapabilities,
 +		agent_goal_capability: record.agentGoalCapability,
+ 		agent_info: record.agentInfo,
+ 		initialize_meta: record.initializeMeta,
  		title: record.title,
- 		messages: record.messages,
- 		updated_at: record.updated_at,
-@@ -1735,6 +1736,7 @@
+@@ -1839,6 +1840,7 @@
  	const parsedSessionOptions = {};
  	if (typeof sessionOptions.model === "string") parsedSessionOptions.model = sessionOptions.model;
  	if (isStringArray(sessionOptions.allowed_tools)) parsedSessionOptions.allowed_tools = [...sessionOptions.allowed_tools];
@@ -37,29 +37,15 @@ diff --git a/dist/ipc-CyhxsuDZ.js b/dist/ipc-CyhxsuDZ.js
  	if (isPositiveInteger$1(sessionOptions.max_turns)) parsedSessionOptions.max_turns = sessionOptions.max_turns;
  	assignSessionOptionSystemPrompt(parsedSessionOptions, sessionOptions.system_prompt);
  	const env = parseStringMap(sessionOptions.env);
-@@ -1866,6 +1868,7 @@
+@@ -1970,6 +1972,7 @@
  		lastAgentDisconnectReason: optionals.lastAgentDisconnectReason,
  		protocolVersion: typeof record.protocol_version === "number" ? record.protocol_version : void 0,
- 		agentCapabilities: asRecord$2(record.agent_capabilities),
-+		agentGoalCapability: asRecord$2(record.agent_goal_capability),
+ 		agentCapabilities: asRecord$5(record.agent_capabilities),
++		agentGoalCapability: asRecord$5(record.agent_goal_capability),
+ 		agentInfo: parseAgentInfo(record.agent_info),
+ 		initializeMeta: asRecord$5(record.initialize_meta),
  		title: conversation.title,
- 		messages: conversation.messages,
- 		updated_at: conversation.updated_at,
-@@ -3932,6 +3935,10 @@
- 	const sessionOptions = {};
- 	if (!assignSessionModel(sessionOptions, record.model)) return null;
- 	if (!assignSessionAllowedTools(sessionOptions, record.allowedTools)) return null;
-+	if (record.additionalDirectories != null) {
-+		if (!isStringArray(record.additionalDirectories)) return null;
-+		sessionOptions.additionalDirectories = record.additionalDirectories;
-+	}
- 	if (!assignSessionMaxTurns(sessionOptions, record.maxTurns)) return null;
- 	if (!assignSessionSystemPrompt(sessionOptions, record.systemPrompt)) return null;
- 	if (!assignSessionEnv(sessionOptions, record.env)) return null;
-diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIOqwtV0.js
---- a/dist/queue-owner-runtime-gIOqwtV0.js
-+++ b/dist/queue-owner-runtime-gIOqwtV0.js
-@@ -1429,9 +1429,19 @@
+@@ -4241,9 +4244,19 @@
  function validateAgentProcessEnv(agentProcessEnv) {
  	for (const [key, value] of Object.entries(agentProcessEnv ?? {})) if (typeof value !== "string" || key.includes("=") || key.includes("\0") || value.includes("\0")) throw new Error("Invalid agentProcessEnv: environment entries cannot contain NUL or names with '='");
  }
@@ -81,7 +67,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	const protectedAuthEnvKeys = promotePrefixedAuthEnvironment(env);
  	if (authCredentials) for (const [methodId, credential] of Object.entries(authCredentials)) {
  		addAuthCredentialEnvKeys(protectedAuthEnvKeys, methodId, credential);
-@@ -1481,10 +1491,10 @@
+@@ -4293,10 +4306,10 @@
  	const configCredentials = authCredentials ?? {};
  	return configCredentials[methodId] ?? configCredentials[toEnvToken(methodId)];
  }
@@ -94,7 +80,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  		stdio: [
  			"pipe",
  			"pipe",
-@@ -1561,10 +1571,13 @@
+@@ -4373,10 +4386,13 @@
  			...params.elicitationModes.includes("url") ? { url: {} } : {}
  		} } : {}
  	};
@@ -110,7 +96,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	};
  }
  // src/acp/command-probe.ts
-@@ -2757,9 +2770,21 @@
+@@ -5768,9 +5784,21 @@
  			this.lastAgentExit = void 0;
  			this.lastKnownPid = startedProcess.pid;
  		}
@@ -132,7 +118,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  			if (!this.options.verbose) return;
  			process.stderr.write(chunk);
  		});
-@@ -2812,7 +2837,7 @@
+@@ -5823,7 +5851,7 @@
  		const configuredCommand = resolveAgentCommandParts(this.options.agentCommand, this.options.agentArgv);
  		const resolvedBuiltInLaunch = resolveBuiltInAgentLaunch(this.options.agentCommand);
  		const spawnCommand = resolvedBuiltInLaunch?.command ?? configuredCommand.command;
@@ -141,7 +127,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  		const commandContext = {
  			env: spawnOptions.env,
  			readOutput: async (command, args, timeoutMs, diagnostic = false) => {
-@@ -2892,10 +2917,10 @@
+@@ -5903,10 +5931,10 @@
  		assertControlAuthority(authority);
  		let spawnedChild;
  		try {
@@ -156,7 +142,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  			await waitForSpawn(spawnedChild);
  		} catch (error) {
  			const spawnError = new AgentSpawnError(this.options.agentCommand, error, {
-@@ -3092,6 +3117,15 @@
+@@ -6103,6 +6131,15 @@
  		const { command, args } = resolveAgentCommandParts(this.options.agentCommand, this.options.agentArgv);
  		return buildClaudeCodeOptionsMeta(this.options.sessionOptions, isClaudeAcpCommand(command, args));
  	}
@@ -172,7 +158,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	async createSession(cwd = this.options.cwd, authority) {
  		assertControlAuthority(authority);
  		const connection = this.getConnection();
-@@ -3100,11 +3134,7 @@
+@@ -6111,11 +6148,7 @@
  		const sessionCwd = await resolveAgentSessionCwd(cwd, this.options.agentCommand);
  		let result;
  		try {
@@ -185,7 +171,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  			result = claudeAcp ? await withTimeout(createPromise, resolveClaudeAcpSessionCreateTimeoutMs()) : await createPromise;
  		} catch (error) {
  			if (claudeAcp && error instanceof TimeoutError) throw new ClaudeAcpSessionCreateTimeoutError(buildClaudeAcpSessionCreateTimeoutMessage(), {
-@@ -3143,9 +3173,7 @@
+@@ -6154,9 +6187,7 @@
  		try {
  			response = await this.runConnectionRequest(() => connection.agent.request(methods.agent.session.load, {
  				sessionId,
@@ -196,7 +182,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  			}), options.authority);
  			await this.waitForSessionUpdateDrain(options.replayIdleMs ?? REPLAY_IDLE_MS, options.replayDrainTimeoutMs ?? REPLAY_DRAIN_TIMEOUT_MS);
  		} finally {
-@@ -3162,9 +3190,7 @@
+@@ -6173,9 +6204,7 @@
  		const sessionCwd = await resolveAgentSessionCwd(cwd, this.options.agentCommand);
  		const response = await this.runConnectionRequest(() => connection.agent.request(methods.agent.session.resume, {
  			sessionId,
@@ -207,7 +193,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  		}), authority);
  		this.loadedSessionId = sessionId;
  		const result = toReconnectedSessionResult(response);
-@@ -3258,6 +3284,20 @@
+@@ -6283,6 +6312,20 @@
  	throwPromptPermissionFailureIfPresent(sessionId) {
  		const permissionFailure = this.consumePromptPermissionFailure(sessionId);
  		if (permissionFailure) throw permissionFailure;
@@ -228,7 +214,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	}
  	async setSessionMode(sessionId, modeId, authority) {
  		const connection = this.getConnection();
-@@ -3801,6 +3841,7 @@
+@@ -6838,6 +6881,7 @@
  	attachAgentLifecycleObservers(child, startedProcess, exitNotificationBarrier) {
  		this.attachProcessExitObserver(child, startedProcess, exitNotificationBarrier, (exitCode, signal) => {
  			this.handleAgentDisconnect(child, "process_exit", exitCode, signal);
@@ -236,7 +222,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  			this.terminateAgentProcess(child);
  		});
  		child.once("close", (exitCode, signal) => {
-@@ -4441,6 +4482,7 @@
+@@ -7477,6 +7521,7 @@
  	return {
  		model: options.model,
  		allowed_tools: options.allowed_tools ? [...options.allowed_tools] : void 0,
@@ -244,7 +230,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  		max_turns: options.max_turns,
  		...options.system_prompt !== void 0 ? { system_prompt: cloneSystemPromptOption(options.system_prompt) } : {},
  		...options.env !== void 0 ? { env: { ...options.env } } : {}
-@@ -4693,6 +4735,7 @@
+@@ -7740,6 +7785,7 @@
  	const merged = { ...fallback };
  	assignDefinedOption(merged, "model", preferred?.model);
  	assignDefinedOption(merged, "allowedTools", preferred?.allowedTools);
@@ -252,7 +238,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	assignDefinedOption(merged, "maxTurns", preferred?.maxTurns);
  	assignDefinedOption(merged, "systemPrompt", preferred?.systemPrompt);
  	assignDefinedOption(merged, "env", mergeEnvRecords(fallback?.env, preferred?.env));
-@@ -4730,7 +4773,8 @@
+@@ -7777,7 +7823,8 @@
  	if (!stored) return;
  	const sessionOptions = {};
  	assignDefinedOption(sessionOptions, "model", nonEmptyString(stored.model));
@@ -262,7 +248,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	assignDefinedOption(sessionOptions, "maxTurns", storedMaxTurns(stored.max_turns));
  	assignDefinedOption(sessionOptions, "systemPrompt", normalizeSystemPromptOption(stored.system_prompt));
  	assignDefinedOption(sessionOptions, "env", storedEnvRecord(stored.env));
-@@ -4740,6 +4784,7 @@
+@@ -7787,6 +7834,7 @@
  	const next = {
  		model: nonEmptyString(options.model),
  		allowed_tools: Array.isArray(options.allowedTools) ? [...options.allowedTools] : void 0,
@@ -270,7 +256,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  		max_turns: typeof options.maxTurns === "number" ? options.maxTurns : void 0,
  		system_prompt: normalizeSystemPromptOption(options.systemPrompt),
  		env: storedEnvRecord(options.env)
-@@ -4747,7 +4792,7 @@
+@@ -7794,7 +7842,7 @@
  	return hasPersistedSessionOptions(next) ? next : void 0;
  }
  function hasPersistedSessionOptions(options) {
@@ -279,7 +265,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  }
  function storedEnvRecord(value) {
  	if (value === null || typeof value !== "object" || Array.isArray(value)) return;
-@@ -4777,7 +4822,7 @@
+@@ -7824,7 +7872,7 @@
  function nonEmptyPromptText(value) {
  	return typeof value === "string" && value.length > 0 ? value : void 0;
  }
@@ -288,9 +274,20 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  	return Array.isArray(value) && value.every((item) => typeof item === "string") ? [...value] : void 0;
  }
  function storedMaxTurns(value) {
-@@ -6770,6 +6815,27 @@
- 		assertActive: () => assertControlAuthority(authority)
- 	};
+@@ -9012,6 +9060,10 @@
+ 	const sessionOptions = {};
+ 	if (!assignSessionModel(sessionOptions, record.model)) return null;
+ 	if (!assignSessionAllowedTools(sessionOptions, record.allowedTools)) return null;
++	if (record.additionalDirectories != null) {
++		if (!isStringArray(record.additionalDirectories)) return null;
++		sessionOptions.additionalDirectories = record.additionalDirectories;
++	}
+ 	if (!assignSessionMaxTurns(sessionOptions, record.maxTurns)) return null;
+ 	if (!assignSessionSystemPrompt(sessionOptions, record.systemPrompt)) return null;
+ 	if (!assignSessionEnv(sessionOptions, record.env)) return null;
+@@ -12205,6 +12257,27 @@
+ 	if (pending) pending.then(release, release);
+ 	else release();
  }
 +const TYPED_SESSION_FAILURE_CATEGORIES = /* @__PURE__ */ new Set([
 +	"connection",
@@ -316,7 +313,7 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
  async function runPromptTurn(params) {
  	let settledResponse;
  	const lifetime = new AbortController();
-@@ -6784,6 +6850,19 @@
+@@ -12219,6 +12292,19 @@
  			idleMs: SESSION_REPLY_IDLE_MS,
  			timeoutMs: SESSION_REPLY_DRAIN_TIMEOUT_MS
  		}).catch(() => {});
@@ -339,17 +336,13 @@ diff --git a/dist/queue-owner-runtime-gIOqwtV0.js b/dist/queue-owner-runtime-gIO
 diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
 --- a/dist/runtime.d.ts
 +++ b/dist/runtime.d.ts
-@@ -1,8 +1,9 @@
-+import { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
- import { AcpAgentInspection, AcpAgentInspectionOptions, AcpAgentRegistry, AcpInspectableAgentRegistry, DEFAULT_AGENT_NAME, createAgentRegistry } from "./agent-registry.js";
- import { n as AcpControlAuthority, t as AcpClient } from "./client-DYQ6teAZ.js";
- import { C as PermissionMode, D as PromptInput, E as SessionRecord, S as NonInteractivePermissionPolicy, _ as AcpProcessLifecycle, a as AcpElicitationHandler, b as AuthPolicy, c as AcpElicitationResponse, d as AcpPermissionDecision, f as AcpPermissionHandler, g as AcpProcessLaunchScope, h as AcpProcessLaunch, i as AcpElicitationContext, l as AcpJsonRpcMessage, m as AcpProcessExit, n as SystemPromptOption, o as AcpElicitationMode, p as AcpPermissionRequest, s as AcpElicitationRequest, t as SessionAgentOptions, u as AcpMessageDirection, v as AcpProcessSpawnFailure, w as PermissionPolicy, x as McpServer$1, y as AcpProcessStarted } from "./session-options-BT1yzeZ6.js";
- import "zod";
+@@ -1,4 +1,5 @@
 -import { SetSessionConfigOptionResponse, ToolCallContent, ToolCallLocation, ToolKind } from "@agentclientprotocol/sdk";
++import { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
 +import { SessionNotification, SetSessionConfigOptionResponse, ToolCallContent, ToolCallLocation, ToolKind } from "@agentclientprotocol/sdk";
- export declare const REQUESTED_MODEL_UNSUPPORTED_ERROR_CODE: "ACP_MODEL_UNSUPPORTED";
- type RequestedModelUnsupportedErrorCode = typeof REQUESTED_MODEL_UNSUPPORTED_ERROR_CODE;
- export declare const REQUESTED_MODEL_UNSUPPORTED_REASONS: readonly ["missing-capability", "unadvertised-model"];
+ import { AcpAgentInspection, AcpAgentInspectionOptions, AcpAgentRegistry, AcpInspectableAgentRegistry, DEFAULT_AGENT_NAME, createAgentRegistry } from "./agent-registry.js";
+ import { n as AcpControlAuthority, t as AcpClient } from "./client-DCRA9Jm7.js";
+ import { C as PermissionMode, D as PromptInput, E as SessionRecord, S as NonInteractivePermissionPolicy, _ as AcpProcessLifecycle, a as AcpElicitationHandler, b as AuthPolicy, c as AcpElicitationResponse, d as AcpPermissionDecision, f as AcpPermissionHandler, g as AcpProcessLaunchScope, h as AcpProcessLaunch, i as AcpElicitationContext, l as AcpJsonRpcMessage, m as AcpProcessExit, n as SystemPromptOption, o as AcpElicitationMode, p as AcpPermissionRequest, s as AcpElicitationRequest, t as SessionAgentOptions, u as AcpMessageDirection, v as AcpProcessSpawnFailure, w as PermissionPolicy, x as McpServer$1, y as AcpProcessStarted } from "./session-options-Ck_5dxuD.js";
 @@ -76,12 +77,12 @@
    resumeSessionId?: string;
    cwd?: string;
@@ -369,7 +362,7 @@ diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
     */
    sessionOptions?: SessionAgentOptions;
  };
-@@ -98,6 +99,7 @@
+@@ -100,6 +101,7 @@
   * A throwing assertActive rejects admission without aborting the signal.
   */
  type AcpRuntimeTurnInput = AcpControlAuthority & {
@@ -377,7 +370,7 @@ diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
    handle: AcpRuntimeHandle;
    text: string;
    attachments?: AcpRuntimeTurnAttachment[];
-@@ -267,6 +269,10 @@
+@@ -291,6 +293,10 @@
     * Replace the displayed plan when present, including clearing it for [].
     */
    entries?: AcpRuntimePlanEntry[];
@@ -388,7 +381,7 @@ diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
  } | {
    type: "tool_call";
    text: string;
-@@ -337,6 +343,8 @@
+@@ -361,6 +367,8 @@
    }): Promise<void>;
  }
  interface AcpRuntime {
@@ -397,7 +390,7 @@ diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
    /** Passively replays and follows recorded turns when the backend supports a shared journal. */
    watchSession?(input: {
      handle: AcpRuntimeHandle;
-@@ -407,6 +415,35 @@
+@@ -439,6 +447,35 @@
  };
  type AcpRuntimeSessionPermissions = Partial<Pick<AcpRuntimeOptions, "permissionMode" | "nonInteractivePermissions" | "permissionPolicy" | "onPermissionRequest">>;
  type AcpRuntimeOptions = {
@@ -436,7 +429,7 @@ diff --git a/dist/runtime.d.ts b/dist/runtime.d.ts
 diff --git a/dist/runtime.js b/dist/runtime.js
 --- a/dist/runtime.js
 +++ b/dist/runtime.js
-@@ -112,7 +112,7 @@
+@@ -126,7 +126,7 @@
  	const raw = payload.entries;
  	const entries = normalizePlanEntries(raw);
  	if (Array.isArray(raw) && raw.length === 0) return {
@@ -445,7 +438,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  		text: "plan updated",
  		tag: "plan",
  		entries: []
-@@ -120,7 +120,7 @@
+@@ -134,7 +134,7 @@
  	const text = planStatusText(payload) ?? (entries.length > 0 ? `plan: ${entries[0]?.content}` : null);
  	if (!text) return null;
  	return {
@@ -454,7 +447,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  		text,
  		tag: "plan",
  		...entries.length > 0 ? { entries } : {}
-@@ -433,6 +433,20 @@
+@@ -447,6 +447,20 @@
  		availableCommands
  	};
  }
@@ -475,7 +468,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  function normalizeUsageCost(value) {
  	if (!isRecord(value)) return;
  	const amount = asOptionalFiniteNumber(value.amount);
-@@ -950,6 +964,13 @@
+@@ -969,6 +983,13 @@
  			agentProcessEnv: this.options.agentProcessEnv,
  			agentProcessEnvAllow: this.options.agentProcessEnvAllow,
  			agentProcessEnvBlock: this.options.agentProcessEnvBlock,
@@ -489,7 +482,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  			processLifecycle: {
  				...options.processLifecycle,
  				onBeforeSpawn: async (launch) => {
-@@ -1077,6 +1098,7 @@
+@@ -1096,6 +1117,7 @@
  		await this.options.sessionStore.save(record);
  	}
  	routeOwnedSessionUpdate(owner, notification) {
@@ -497,7 +490,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  		const active = owner.activeTurn;
  		if (active) {
  			const { task, turn } = active;
-@@ -1104,6 +1126,9 @@
+@@ -1123,6 +1145,9 @@
  		owner.checkpoint.request();
  	}
  	routeOwnedClientOperation(owner, operation) {
@@ -507,25 +500,25 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  		const active = owner.activeTurn;
  		if (!active) return;
  		const { task, turn } = active;
-@@ -1322,6 +1347,8 @@
+@@ -1340,6 +1365,8 @@
+ 		record.closed = false;
  		record.closedAt = void 0;
- 		record.protocolVersion = owner.client.initializeResult?.protocolVersion;
- 		record.agentCapabilities = owner.client.initializeResult?.agentCapabilities;
+ 		applyInitializeResultToRecord(record, owner.client.initializeResult);
 +		record.agentGoalCapability = persistedGoalCapability(owner.client.initializeResult?._meta?.goal);
 +		this.options.onAgentInitialize?.(owner.client.initializeResult);
  		applyLifecycleSnapshotToRecord(record, owner.client.getAgentLifecycleSnapshot());
  	}
  	async ensureSession(input) {
-@@ -1528,6 +1555,8 @@
+@@ -1545,6 +1572,8 @@
+ 		});
  		this.closingActiveRecords.delete(record.acpxRecordId);
- 		record.protocolVersion = client.initializeResult?.protocolVersion;
- 		record.agentCapabilities = client.initializeResult?.agentCapabilities;
+ 		applyInitializeResultToRecord(record, client.initializeResult);
 +		record.agentGoalCapability = persistedGoalCapability(client.initializeResult?._meta?.goal);
 +		this.options.onAgentInitialize?.(client.initializeResult);
  		this.attachIdleProjection(owner, record);
  		applyConfigOptionsToRecord(record, session.sessionResult);
  		const modelApplication = await applyRequestedModelIfAdvertised({
-@@ -1671,6 +1700,7 @@
+@@ -1760,6 +1789,7 @@
  			client: turn.client,
  			sessionId,
  			prompt: task.promptInput,
@@ -533,9 +526,9 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  			timeoutMs: task.input.timeoutMs ?? this.options.timeoutMs,
  			conversation: turn.conversation,
  			promptMessageId: turn.promptMessageId,
-@@ -1818,6 +1848,11 @@
- 		return {
+@@ -1911,6 +1941,11 @@
  			hasActivePrompt: () => turn.client.hasActivePrompt(),
+ 			steer: async (input) => await this.steerRuntimeTurn(task, turn, input),
  			requestCancelActivePrompt: async () => await this.requestRuntimeTurnCancel(task, turn),
 +			steerActivePrompt: async (text) => await turn.client.steerActivePrompt(text),
 +			requestExtension: async (method, params, authority) => {
@@ -545,16 +538,16 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  			setSessionMode: async (modeId, authority) => {
  				await this.waitForRuntimeControlSession(task, turn);
  				await turn.client.setSessionMode(turn.activeSessionId, modeId, authority);
-@@ -1935,6 +1970,8 @@
+@@ -2027,6 +2062,8 @@
+ 		turn.record.acpSessionId = turn.activeSessionId;
  		reconcileAgentSessionId(turn.record, turn.record.agentSessionId);
- 		turn.record.protocolVersion = turn.client.initializeResult?.protocolVersion;
- 		turn.record.agentCapabilities = turn.client.initializeResult?.agentCapabilities;
+ 		applyInitializeResultToRecord(turn.record, turn.client.initializeResult);
 +		turn.record.agentGoalCapability = persistedGoalCapability(turn.client.initializeResult?._meta?.goal);
 +		this.options.onAgentInitialize?.(turn.client.initializeResult);
+ 		if (firstTurn && stopReason === "end_turn" && !signal?.aborted) await this.fillMissingFirstTurnTitle(turn);
  	}
- 	handleRuntimeTurnFailure(task, error) {
- 		if (!task.input.signal?.aborted || error !== task.input.signal.reason) return this.failRuntimeTurn(task, error);
-@@ -2100,6 +2137,22 @@
+ 	async fillMissingFirstTurnTitle({ client, conversation, record }) {
+@@ -2198,6 +2235,22 @@
  			key,
  			resolve: (connectedRecord) => resolveSupportedConfigOptionId(connectedRecord, key)
  		} }, authority);
@@ -577,7 +570,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  	}
  	async cancel(handle) {
  		await this.activeControllers.get(handle.acpxRecordId ?? handle.sessionKey)?.requestCancelActivePrompt();
-@@ -2722,6 +2775,7 @@
+@@ -2824,6 +2877,7 @@
  		const turnPromise = this.getManager().then((manager) => manager.startTurn({
  			handle,
  			text: input.text,
@@ -585,7 +578,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  			attachments: input.attachments,
  			mode: input.mode,
  			sessionMode: state.mode,
-@@ -2759,6 +2813,7 @@
+@@ -2868,6 +2922,7 @@
  		yield* (await this.getManager()).runTurn({
  			handle,
  			text: input.text,
@@ -593,7 +586,7 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  			attachments: input.attachments,
  			mode: input.mode,
  			sessionMode: state.mode,
-@@ -2791,9 +2846,21 @@
+@@ -2900,9 +2955,21 @@
  		const { handle, state } = this.resolveManagerHandle(input.handle);
  		return await (await this.getManager()).setConfigOption(handle, input.key, input.value, state.mode, input);
  	}
@@ -615,9 +608,9 @@ diff --git a/dist/runtime.js b/dist/runtime.js
  	}
  	async prepareFreshSession(input) {
  		const { handle } = this.resolveManagerHandle(input.handle);
-diff --git a/dist/session-options-BT1yzeZ6.d.ts b/dist/session-options-BT1yzeZ6.d.ts
---- a/dist/session-options-BT1yzeZ6.d.ts
-+++ b/dist/session-options-BT1yzeZ6.d.ts
+diff --git a/dist/session-options-Ck_5dxuD.d.ts b/dist/session-options-Ck_5dxuD.d.ts
+--- a/dist/session-options-Ck_5dxuD.d.ts
++++ b/dist/session-options-Ck_5dxuD.d.ts
 @@ -1,4 +1,5 @@
  import { AgentCapabilities, AnyMessage, ContentBlock, CreateElicitationRequest, ElicitationContentValue, JsonRpcId, McpServer, McpServer as McpServer$1, RequestPermissionRequest, SessionConfigOption, SessionNotification as SessionNotification$1, ToolKind } from "@agentclientprotocol/sdk";
 +import { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
@@ -672,15 +665,15 @@ diff --git a/dist/session-options-BT1yzeZ6.d.ts b/dist/session-options-BT1yzeZ6.
      max_turns?: number;
      system_prompt?: string | {
        append: string;
-@@ -320,6 +342,7 @@
+@@ -325,6 +347,7 @@
    lastAgentDisconnectReason?: string;
    protocolVersion?: number;
    agentCapabilities?: AgentCapabilities;
 +  agentGoalCapability?: Record<string, unknown>;
-   title?: string | null;
-   messages: SessionMessage[];
-   updated_at: string;
-@@ -335,6 +358,8 @@
+   /** Agent identity reported by `initialize`; informational, not a capability. */
+   agentInfo?: SessionAgentInfo;
+   /** `InitializeResponse._meta`, where agents advertise extensions such as steering. */
+@@ -344,6 +367,8 @@
  type SessionAgentOptions = {
    model?: string;
    allowedTools?: string[];

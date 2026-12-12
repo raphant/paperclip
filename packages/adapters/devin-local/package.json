@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@paperclipai/adapter-utils": "workspace:*",
-    "acpx": "0.23.0"
+    "acpx": "0.24.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

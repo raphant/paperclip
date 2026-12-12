@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 const CODEX_ACPX_DIGEST: &str =
-    "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3";
+    "sha256:fb33e0588a1cbe4aa77ff3c0fcc7e7d8f31677cdd5e23352a408036eb7d7a107";
 
 fn temporary_directory(label: &str) -> PathBuf {
     let nonce = SystemTime::now()
@@ -168,7 +168,7 @@ fn prepare_payload(directory: &Path, agent: &str) -> Value {
 fn prepare_payload_with_mode(directory: &Path, agent: &str, mode: &str) -> Value {
     let operations = Vec::new();
     let (runtime_package, runtime_version) = if agent == "codex" {
-        (json!("@openai/codex"), json!("0.174.0"))
+        (json!("@openai/codex"), json!("0.177.3"))
     } else {
         (Value::Null, Value::Null)
     };
@@ -183,12 +183,12 @@ fn prepare_payload_with_mode(directory: &Path, agent: &str, mode: &str) -> Value
             "kind": "acpx",
             "provider": "acpx",
             "driver": "acpx_runtime",
-            "providerVersion": "0.23.0",
+            "providerVersion": "0.24.0",
             "agent": agent,
             "model": "gpt-5.6-sol",
-            "acpxVersion": "0.23.0",
+            "acpxVersion": "0.24.0",
             "agentServerPackage": "@agentclientprotocol/codex-acp",
-            "agentServerVersion": "2.13.0",
+            "agentServerVersion": "2.14.0",
             "agentRuntimePackage": runtime_package,
             "agentRuntimeVersion": runtime_version,
             "commandDigest": CODEX_ACPX_DIGEST,

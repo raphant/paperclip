@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 const PROFILE_DIGEST: &str =
-    "sha256:b238bfaf1e6c14e78f2d67ad928c7afcd528245219982ee583e7c3a0e7007de3";
+    "sha256:fb33e0588a1cbe4aa77ff3c0fcc7e7d8f31677cdd5e23352a408036eb7d7a107";
 
 struct Fixture(PathBuf);
 impl Drop for Fixture {
@@ -80,10 +80,10 @@ fn checkpoints_the_sidecar_and_rebinds_consecutive_warm_runs_before_accepting_wo
     };
     let mut descriptor = json!({
         "kind": "acpx", "provider": "acpx", "driver": "acpx_runtime",
-        "providerVersion": "0.23.0", "agent": "codex", "model": "gpt-5.6-sol",
-        "acpxVersion": "0.23.0", "agentServerPackage": "@agentclientprotocol/codex-acp",
-        "agentServerVersion": "2.13.0", "agentRuntimePackage": "@openai/codex",
-        "agentRuntimeVersion": "0.174.0", "commandDigest": PROFILE_DIGEST,
+        "providerVersion": "0.24.0", "agent": "codex", "model": "gpt-5.6-sol",
+        "acpxVersion": "0.24.0", "agentServerPackage": "@agentclientprotocol/codex-acp",
+        "agentServerVersion": "2.14.0", "agentRuntimePackage": "@openai/codex",
+        "agentRuntimeVersion": "0.177.3", "commandDigest": PROFILE_DIGEST,
         "sidecarCommand": sidecar, "sidecarArgs": args, "runtimeDirectory": fixture.0,
         "normalizedSessionId": "session-1", "runId": "run-1", "cwd": fixture.0,
         "instructions": "Complete the supplied work.",

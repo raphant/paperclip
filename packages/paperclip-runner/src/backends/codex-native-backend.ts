@@ -92,7 +92,7 @@ function transportDriverIdentity(input: NativeExecutionInput): {
       return {
         kind: "acpx_runtime",
         displayName: `${input.provider.agent === "claude" ? "Claude" : "Codex"} via ACPX`,
-        version: "0.23.0",
+        version: "0.24.0",
       };
     default:
       throw new Error(
