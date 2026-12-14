@@ -1269,6 +1269,10 @@ const SESSIONED_LOCAL_ADAPTERS = new Set([
 // Routes and the scheduler construct separate heartbeatService instances, but
 // they must agree on in-process adapter executions when reaping stale runs.
 const activeRunExecutions = new Set<string>();
+// Resolves when a run's executor has finished teardown, after it released the
+// run's environment lease. A Stop that kills a legacy process waits on it, so a
+// wake sent right after the Stop does not find the old lease still held.
+const runExecutorTeardowns = new Map<string, Promise<void>>();
 // A legacy process adapter's signal exit can race the operator cancellation CAS while
 // its owned process group is still being joined. Keep that exit from becoming
 // a successful result (or a competing failure) before Stop settles. This is an
@@ -20240,6 +20244,7 @@ export function heartbeatService(
         run.controllerBootId !== legacyControllerBootId) return;
     activeRunExecutions.add(run.id);
     const executionControl = createAdapterExecutionControl();
+    runExecutorTeardowns.set(run.id, executionControl.settled);
     const controllerLease = watchLegacyControllerLease(db, run, executionControl.controller);
     let runScratch: HeartbeatRunScratch | null = null;
     let githubLauncherLocation:
@@ -26198,6 +26203,9 @@ export function heartbeatService(
         // It is never retained beyond the active execution's cleanup.
         failedProcessRunCancellations.delete(run.id);
         executionControl.finish();
+        if (runExecutorTeardowns.get(run.id) === executionControl.settled) {
+          runExecutorTeardowns.delete(run.id);
+        }
         if (adapterExecutionControls.get(run.id) === executionControl) {
           adapterExecutionControls.delete(run.id);
         }
@@ -28976,6 +28984,7 @@ export function heartbeatService(
         }
       : options.resultJson;
 
+    let executorTeardown: Promise<void> | undefined;
     try {
       let releaseProcessCancellation: (() => void) | undefined;
       const processCancellationSettlement =
@@ -29180,10 +29189,23 @@ export function heartbeatService(
           wasFirstHeartbeat: timerClaimWasFirstHeartbeat(run),
         });
         await startNextQueuedRunForAgent(run.agentId);
+        if (processCancellationSettlement) {
+          executorTeardown = runExecutorTeardowns.get(run.id);
+        }
       }
       return cancelled;
     } finally {
       stopOwnership?.release();
+      // A killed process's executor still releases the run's environment
+      // lease after this point. Wait for it, after the Stop ownership above is
+      // released, so the caller's next wake (a reassignment's new assignee) is
+      // not refused by the ownership gate. The run is already cancelled; a
+      // slow teardown only logs.
+      if (executorTeardown) {
+        await waitForAdapterStop(executorTeardown).catch((err) => {
+          logger.warn({ err, runId: run.id }, "cancelled run's executor did not finish teardown in time");
+        });
+      }
     }
   }
 

@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   agents,
   companies,
@@ -165,6 +165,54 @@ describeEmbeddedPostgres("heartbeat local environment lifecycle", () => {
       driver: "local",
       leaseId: leases[0]?.id,
     });
+  });
+
+  // A reassignment stops the old run, then wakes the new assignee at once. The
+  // wake is refused while the stopped run's lease is open (SEL-1585), so Stop
+  // must not return before the executor released it.
+  it("releases a stopped process run's lease before Stop returns", async () => {
+    const companyId = randomUUID();
+    const agentId = randomUUID();
+    const issuePrefix = `T${companyId.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+
+    await db.insert(companies).values({
+      id: companyId,
+      name: "Paperclip",
+      issuePrefix,
+      requireBoardApprovalForNewAgents: false,
+      defaultResponsibleUserId: "responsible-user",
+    });
+
+    await db.insert(agents).values({
+      id: agentId,
+      companyId,
+      name: "ProcessAgent",
+      role: "engineer",
+      status: "idle",
+      adapterType: "process",
+      adapterConfig: {
+        command: process.execPath,
+        args: ["-e", "setInterval(() => {}, 1000)"],
+      },
+      runtimeConfig: {},
+      permissions: {},
+    });
+
+    const queued = await heartbeat.invoke(agentId, "on_demand", {}, "manual");
+    expect(queued).not.toBeNull();
+    await vi.waitFor(async () => {
+      expect((await heartbeat.getRun(queued!.id))?.processPid).toBeGreaterThan(0);
+    }, { timeout: 5_000 });
+
+    const stopped = await heartbeat.cancelRun(queued!.id);
+    expect(stopped?.status).toBe("cancelled");
+
+    const leases = await db
+      .select()
+      .from(environmentLeases)
+      .where(eq(environmentLeases.heartbeatRunId, queued!.id));
+    expect(leases).toHaveLength(1);
+    expect(leases[0]?.releasedAt).not.toBeNull();
   });
 
   it("injects run-scoped Paperclip env into process agents", async () => {
