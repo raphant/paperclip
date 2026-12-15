@@ -1,4 +1,5 @@
 import { resolveAgentAppearance, agentAvatarUrl } from "@paperclipai/shared";
+import { hasDeclaredAdapterModels } from "../adapters/registry.js";
 import { listOpenRouterModels } from "../services/openrouter-models.js";
 import { prepareManagedAiRuntime, assertManagedAiProjectAuth, stripAiAuthBindings } from "../services/ai-connection-runtime.js";
 import { ADAPTER_AUTH_MISSING_CHECK_CODE, AI_CONNECTION_CAPABILITIES, aiConnectionBindingSchema, type AiConnectionBinding } from "@paperclipai/shared";
@@ -3235,7 +3236,7 @@ export function agentRoutes(
   });
 
   /**
-   * The last list a Refresh got through an agent's AI connection, per company and
+   * The last successful Codex or managed Claude refresh, per company and
    * adapter type, so every model picker in that company sees it. Memory only:
    * after a restart, one Refresh fills it again.
    */
@@ -3272,34 +3273,42 @@ export function agentRoutes(
       return;
     }
     const agentId = asNonEmptyString(req.query.agentId);
-    const credential = refresh && type === "claude_local" && agentId
-      ? await agentAiCredentialForModels(req, companyId, agentId)
+    if (hasDeclaredAdapterModels(modelAdapterType)) {
+      res.json(await listAdapterModels(modelAdapterType));
+      return;
+    }
+    const credential = refresh && agentId
+      ? await agentAiCredentialForModels(req, companyId, agentId, modelAdapterType)
       : undefined;
     const sharedKey = `${companyId}:${modelAdapterType}`;
     const models = refresh
       ? await refreshAdapterModels(modelAdapterType, credential)
       : companyRefreshedModels.get(sharedKey) ?? await listAdapterModels(modelAdapterType);
-    if (refresh && credential) companyRefreshedModels.set(sharedKey, models);
+    if (refresh && (credential || modelAdapterType === "codex_local")) {
+      companyRefreshedModels.set(sharedKey, models);
+    }
     res.json(models);
   });
 
-  /**
-   * The credential of a `claude_local` agent's AI connection, so Refresh models
-   * can list what that login can use. Any failure returns undefined, and the
-   * adapter falls back to its usual list.
-   */
-  async function agentAiCredentialForModels(req: Request, companyId: string, agentId: string) {
+  // Claude can fall back to its usual list. A failed OpenAI connection must
+  // never switch the refresh to the server's Codex login.
+  async function agentAiCredentialForModels(req: Request, companyId: string, agentId: string, modelAdapterType: string) {
+    if (modelAdapterType !== "claude_local" && modelAdapterType !== "codex_local") return undefined;
+    const provider = modelAdapterType === "codex_local" ? "openai" : "anthropic";
     try {
       const agent = await svc.getById(agentId);
       if (!agent || agent.companyId !== companyId || !agent.runtimeConfig?.aiConnection) return undefined;
       const binding = aiConnectionBindingSchema.parse(agent.runtimeConfig.aiConnection);
-      if (binding.provider !== "anthropic") return undefined;
+      if (binding.provider !== provider) return undefined;
       const config = parseObject(agent.adapterConfig);
       const service = aiConnectionService(db);
       const selection = await service.select({ companyId, agentId, userId: responsibleUserForAiRequest(req), adapterType: agent.adapterType, model: config.model, runnerProvider: config.provider, acpxAgent: config.acpxAgent, binding });
+      if (!selection) throw unprocessable("Reconnect this AI account");
       const token = await service.credential(selection);
-      return typeof token === "string" && token ? { token, method: selection.attribution.method } : undefined;
-    } catch {
+      if (typeof token !== "string" || !token.trim()) throw unprocessable("Reconnect this AI account");
+      return { token, method: selection.attribution.method };
+    } catch (error) {
+      if (provider === "openai") throw error;
       return undefined;
     }
   }

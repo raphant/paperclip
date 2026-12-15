@@ -1071,6 +1071,10 @@ function getDeclaredAdapterModels(): ReturnType<typeof parseAdapterModelsEnv> {
   return value;
 }
 
+export function hasDeclaredAdapterModels(type: string): boolean {
+  return Boolean(getDeclaredAdapterModels()?.[type]?.length);
+}
+
 export async function listAdapterModels(type: string): Promise<{ id: string; label: string }[]> {
   const declaredModels = getDeclaredAdapterModels();
   if (declaredModels && declaredModels[type]?.length) {
@@ -1089,6 +1093,7 @@ export async function refreshAdapterModels(
   type: string,
   credential?: Parameters<NonNullable<ServerAdapterModule["refreshModels"]>>[0],
 ): Promise<{ id: string; label: string }[]> {
+  if (hasDeclaredAdapterModels(type)) return listAdapterModels(type);
   const adapter = findActiveServerAdapter(type);
   if (!adapter) return [];
   if (adapter.refreshModels) {

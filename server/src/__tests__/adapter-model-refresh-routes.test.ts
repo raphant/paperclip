@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { models as codexFallbackModels } from "@paperclipai/adapter-codex-local";
 import { models as openCodeFallbackModels } from "@paperclipai/adapter-opencode-local";
 import type { ServerAdapterModule } from "../adapters/index.js";
 
@@ -76,7 +77,12 @@ function registerModuleMocks() {
   });
 
   vi.doMock("../services/index.js", () => ({
-    agentService: () => ({}),
+    agentService: () => ({
+      getById: async (id: string) => ({
+        id, companyId: "company-1", adapterType: "codex_local",
+        runtimeConfig: { aiConnection: { mode: "responsible_user", provider: "openai", method: "api_key" } },
+      }),
+    }),
     agentInstructionsService: () => mockAgentInstructionsService,
     accessService: () => mockAccessService,
     approvalService: () => mockApprovalService,
@@ -180,7 +186,101 @@ describe("adapter model refresh route", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await unregisterTestAdapter(refreshableAdapterType);
+  });
+
+  function codexModels(app: express.Express, query = "") {
+    return requestApp(app, (url) => request(url).get(`/api/companies/company-1/adapters/codex_local/models${query}`));
+  }
+
+  async function mockOpenAiConnection() {
+    const connections = await import("../services/ai-connections.js");
+    const select = vi.fn().mockResolvedValue({ attribution: { method: "api_key" } });
+    vi.spyOn(connections, "aiConnectionService").mockReturnValue({
+      select, credential: async () => "managed-key",
+    } as any);
+    return select;
+  }
+
+  it("shares the last successful managed Codex refresh across the company's pickers", async () => {
+    await mockOpenAiConnection();
+    const fetchModels = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "account-model" }] }))
+      .mockResolvedValue(new Response(null, { status: 401 }));
+    const app = await createApp();
+    const refresh = () => codexModels(app, "?agentId=agent-1&refresh=1");
+    const result = await refresh();
+    expect(result.status).toBe(200);
+    expect(fetchModels).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      headers: { Authorization: "Bearer managed-key" },
+    }));
+    expect(result.body).toContainEqual({ id: "account-model", label: "account-model" });
+    expect(result.body).toEqual(expect.arrayContaining(codexFallbackModels));
+    expect((await codexModels(app)).body).toEqual(result.body);
+    expect((await refresh()).status).toBe(422);
+    expect((await codexModels(app, "?agentId=agent-2")).body).toEqual(result.body);
+  });
+
+  it("does not use the host key when the agent's OpenAI grant is revoked", async () => {
+    const { forbidden } = await import("../errors.js");
+    const select = await mockOpenAiConnection();
+    select.mockRejectedValueOnce(forbidden("Grant revoked"));
+    vi.stubEnv("CODEX_API_KEY", "host-key");
+    const fetchModels = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [] }));
+    const app = await createApp();
+    expect((await codexModels(app, "?agentId=agent-1&refresh=1")).status).toBe(403);
+    expect(fetchModels).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing subscription tokens and bundled CLI output without a fresh catalog", async () => {
+    vi.resetModules();
+    const { promisify } = await import("node:util");
+    const bundled = vi.fn(async () => ({ stdout: JSON.stringify({ models: [{ slug: "bundled", visibility: "list" }] }) }));
+    vi.doMock("node:child_process", async (original) => ({
+      ...await original<typeof import("node:child_process")>(),
+      execFile: Object.assign(vi.fn(), { [promisify.custom]: bundled }),
+    }));
+    try {
+      const { refreshCodexModels } = await import("../adapters/codex-models.js");
+      await expect(refreshCodexModels({ method: "subscription", token: "{}" })).rejects.toThrow("Sign in to Codex");
+      const token = JSON.stringify({ tokens: { access_token: "test", account_id: "a", id_token: "test" } });
+      await expect(refreshCodexModels({ method: "subscription", token })).rejects.toThrow("Could not refresh");
+      expect(bundled).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock("node:child_process");
+    }
+  });
+
+  it("prefers declared models to discovery and a company's previous refresh", async () => {
+    const { refreshAdapterModels } = await import("../adapters/index.js");
+    vi.stubEnv("CODEX_API_KEY", "host-key");
+    const fetchModels = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [{ id: "live" }] }));
+    const app = await createApp();
+    const live = await codexModels(app, "?refresh=1");
+    expect(live.status).toBe(200);
+    const declared = [{ id: "gateway", label: "Gateway" }];
+    vi.stubEnv("PAPERCLIP_ADAPTER_MODELS", JSON.stringify({ codex_local: declared }));
+    expect((await codexModels(app)).body).toEqual(declared);
+    expect((await codexModels(app, "?refresh=1")).body).toEqual(declared);
+    expect(await refreshAdapterModels("codex_local")).toEqual(declared);
+    vi.stubEnv("PAPERCLIP_ADAPTER_MODELS", "");
+    expect((await codexModels(app)).body).toEqual(live.body);
+    expect(fetchModels).toHaveBeenCalledOnce();
+  });
+
+  it("dispatches Codex refresh to a registered replacement", async () => {
+    const { registerServerAdapter, requireServerAdapter } = await import("../adapters/index.js");
+    const models = [{ id: "plugin-codex", label: "Plugin" }];
+    registerServerAdapter({ ...requireServerAdapter("codex_local"), refreshModels: async () => models });
+    try {
+      const app = await createApp();
+      expect((await codexModels(app, "?refresh=1")).body).toEqual(models);
+      expect((await codexModels(app)).body).toEqual(models);
+    } finally {
+      await unregisterTestAdapter("codex_local");
+    }
   });
 
   it("uses refreshModels when refresh=1 is requested", async () => {
